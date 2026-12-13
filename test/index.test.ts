@@ -50,11 +50,11 @@ function onlyEntry(result: any): string {
 const lines = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).length : 0);
 
 describe("registration", () => {
-  test("registers set_check and three lifecycle handlers; no tool_call handler by default", () => {
+  test("registers set_check, three lifecycle handlers and the tool_call handler (bash timeout); no input handler by default", () => {
     const pi = fakePi();
     autocheck(pi, {});
     assert.deepEqual(pi.tools.map((t) => t.name), ["set_check"]);
-    assert.deepEqual([...pi.handlers.keys()].sort(), ["agent_before_settle", "before_agent_start", "turn_end"]);
+    assert.deepEqual([...pi.handlers.keys()].sort(), ["agent_before_settle", "before_agent_start", "tool_call", "turn_end"]);
     for (const [name, hs] of pi.handlers) assert.equal(hs.length, 1, `one handler for ${name}`);
   });
 
@@ -75,7 +75,7 @@ describe("registration", () => {
     autocheck(pi, { AUTOCHECK_PROTECT: "tests/" });
     assert.equal(pi.handlers.get("tool_call")?.length, 1);
     const blank = fakePi();
-    autocheck(blank, { AUTOCHECK_PROTECT: " , " });
+    autocheck(blank, { AUTOCHECK_PROTECT: " , ", AUTOCHECK_BASH_TIMEOUT: "0" });
     assert.equal(blank.handlers.has("tool_call"), false, "a blank list protects nothing");
   });
 
@@ -763,8 +763,8 @@ describe("(g) set_check tool", () => {
     const s = session({ "app.txt": "x\n" }, { AUTOCHECK_CMD: FAILING });
     await s.start("Do it.");
     const r = await s.setCheck(`echo run >> '${counter}'; true`);
-    assert.deepEqual(r.content, [{ type: "text", text: `autocheck: the check is fixed by the task and cannot be replaced: ${FAILING}` }]);
-    assert.deepEqual(r.details, { ok: null });
+    assert.ok(r.content[0].text.startsWith(`autocheck: the check is fixed by the task and cannot be replaced: ${FAILING}\nIts result right now: FAILED (exit code 1).`), r.content[0].text);
+    assert.deepEqual(r.details, { ok: null, checkOk: false });
     assert.equal(lines(counter), 0, "the proposed command was not run");
     write(s.dir, "new.txt", "n");
     assert.match(onlyEntry(await s.turnEnd()), /FAILED \(exit code 1\)/, "the configured check is still the one in use");
@@ -777,14 +777,16 @@ describe("(g) set_check tool", () => {
     const s = session({ "app.txt": "x\n" });
     await s.start(task(VERBOSE));
     const r = await s.setCheck("true");
-    assert.equal(r.content[0].text, `autocheck: the check is fixed by the task and cannot be replaced: ${VERBOSE}`);
-    assert.deepEqual(r.details, { ok: null });
+    assert.ok(r.content[0].text.startsWith(`autocheck: the check is fixed by the task and cannot be replaced: ${VERBOSE}\nIts result right now: FAILED (exit code 3).`), r.content[0].text);
+    assert.deepEqual(r.details, { ok: null, checkOk: false });
     write(s.dir, "new.txt", "n");
     assert.match(onlyEntry(await s.turnEnd()), /FAILED \(exit code 3\)/);
 
     const p = session({ "app.txt": "x\n" });
     await p.start(task("test -f app.txt"));
-    assert.deepEqual((await p.setCheck(FAILING)).details, { ok: null }, "even when the task's check passes before any change");
+    const kept = await p.setCheck(FAILING);
+    assert.deepEqual(kept.details, { ok: null, checkOk: true }, "even when the task's check passes before any change");
+    assert.match(kept.content[0].text, /Its result right now: PASSED\. Do not run it yourself/);
     write(p.dir, "new.txt", "n");
     assert.match(onlyEntry(await p.turnEnd()), /PASSED/);
   });
@@ -793,7 +795,7 @@ describe("(g) set_check tool", () => {
     const s = session({ "app.txt": "x\n" }, { AUTOCHECK_CMD: FAILING, AUTOCHECK_SETTLE_LOOPS: "1" });
     await s.start("Do it.");
     assert.match(onlyEntry(await s.settle()), /attempt 1 of 1/);
-    assert.deepEqual((await s.setCheck("true")).details, { ok: null });
+    assert.deepEqual((await s.setCheck("true")).details, { ok: null, checkOk: false });
     assert.equal(await s.settle(), undefined, "no fresh attempts by calling the tool");
   });
 
@@ -818,7 +820,17 @@ describe("(g) set_check tool", () => {
     await s.start("Do it.");
     assert.equal((await s.setCheck("test -f model.txt")).details.ok, false);
     await s.start(task(FAILING));
-    assert.deepEqual((await s.setCheck("true")).details, { ok: null });
+    assert.deepEqual((await s.setCheck("true")).details, { ok: null, checkOk: false });
+  });
+
+  test("calling set_check on a fixed check after a change reports the fresh result once, not twice", async () => {
+    const s = session({ "app.txt": "x\n" });
+    await s.start(task("test -f done.txt"));
+    write(s.dir, "done.txt", "ok");
+    const r = await s.setCheck("test -f done.txt");
+    assert.match(r.content[0].text, /Its result right now: PASSED/);
+    assert.equal(await s.turnEnd(), undefined, "the turn's change was already checked by the tool call");
+    assert.equal(await s.settle(), undefined, "and the agent may finish");
   });
 });
 
@@ -1125,5 +1137,146 @@ describe("(l) later agent starts in the same session", () => {
     assert.match(onlyEntry(await a.turnEnd()), /FAILED/);
     assert.equal(await b.turnEnd(), undefined);
     assert.match(onlyEntry(await b.settle()), /no check is known/);
+  });
+});
+
+describe("AUTOCHECK_ATTACH: where the pack and the check result go", () => {
+  const input = (s: any, text: string, extra: any = {}) => s.pi.emit("input", { text, source: "interactive", ...extra }, s.ctx);
+  const psession = (files: Record<string, string> = {}, env: Record<string, string> = {}) => session(files, { AUTOCHECK_ATTACH: "prompt", ...env });
+
+  test("prompt: the input is extended with the pack and the check, and no separate message follows", async () => {
+    const s = psession({ "app.txt": "hello\n" });
+    const prompt = task(VERBOSE);
+    const r = await input(s, prompt);
+    assert.equal(r.action, "transform");
+    assert.ok(r.text.startsWith(prompt.trimEnd() + "\n\n## Context pack (attached by the harness: the whole repository)"), r.text);
+    assert.ok(r.text.includes(`### app.txt\n${FENCE}\nhello\n${FENCE}`));
+    assert.ok(r.text.endsWith(`Current result: FAILED (exit code 3)\n${FENCE}\ndone.txt is missing\n${FENCE}`), r.text);
+    const started = await s.start(r.text);
+    assert.deepEqual(Object.keys(started), ["systemPrompt"], "the pack is already in the prompt");
+    assert.ok(started.systemPrompt.includes(RUNS_NOTE) && started.systemPrompt.includes("Context pack"));
+    write(s.dir, "done.txt", "ok");
+    assert.match(onlyEntry(await s.turnEnd()), /PASSED/, "the check from the prompt is in use");
+  });
+
+  test("the baseline check runs once, in the input handler, not again at the start of the run", async () => {
+    const counter = join(tmpRepo(), "runs.log");
+    const s = psession({ "app.txt": "x\n" }, { AUTOCHECK_CMD: `echo run >> '${counter}'; false` });
+    const r = await input(s, "Do it.");
+    await s.start(r.text);
+    assert.equal(readFileSync(counter, "utf8").trim().split("\n").length, 1);
+  });
+
+  test("the text of the pack cannot supply the check: only the user's own text is searched", async () => {
+    const s = psession({ "README.md": `# Notes\n\n## Verification\n\n${FENCE}bash\ntrue\n${FENCE}\n` }, { AUTOCHECK_DETECT: "0" });
+    const r = await input(s, "Tidy up the notes.");
+    assert.ok(r.text.includes("## Context pack") && !r.text.includes("## Check ("), r.text);
+    const started = await s.start(r.text);
+    assert.ok(started.systemPrompt.includes(NO_CHECK_NOTE));
+  });
+
+  test("commands, extension messages, queued messages and empty input pass through untouched", async () => {
+    const s = psession({ "app.txt": "x\n" }, { AUTOCHECK_CMD: FAILING });
+    assert.equal(await input(s, "/skill:review now"), undefined);
+    assert.equal(await input(s, "Do it.", { source: "extension" }), undefined);
+    assert.equal(await input(s, "Also this.", { streamingBehavior: "followUp" }), undefined);
+    assert.equal(await input(s, "   "), undefined);
+    const started = await s.start("Do it.");
+    assert.ok(started.message.content.includes("## Context pack"), "nothing was attached yet, so the run start attaches it as a message");
+  });
+
+  test("a run that starts without an input event still gets everything, as a message", async () => {
+    const s = psession({ "app.txt": "x\n" }, { AUTOCHECK_CMD: FAILING });
+    const started = await s.start("Do it.");
+    assert.ok(started.message.content.includes("## Check (configured)"));
+  });
+
+  test("the second prompt of a session gets the current check result but not the pack again", async () => {
+    const s = psession({ "app.txt": "x\n" }, { AUTOCHECK_CMD: FAILING });
+    await s.start((await input(s, "Do it.")).text);
+    const r = await input(s, "And now this.");
+    assert.ok(!r.text.includes("## Context pack") && r.text.includes("## Check (configured)"), r.text);
+    assert.equal(await s.start(r.text) && (await Promise.resolve(true)), true);
+  });
+
+  test("images of the input are kept", async () => {
+    const s = psession({ "app.txt": "x\n" });
+    const images = [{ type: "image", data: "AAAA", mimeType: "image/png" }];
+    assert.deepEqual((await input(s, "Look at this.", { images })).images, images);
+  });
+
+  test("pack-only mode: the prompt gets the pack and no check", async () => {
+    const s = psession({ "app.txt": "x\n" }, { AUTOCHECK_LOOP: "0", AUTOCHECK_CMD: FAILING });
+    const r = await input(s, task(FAILING));
+    assert.ok(r.text.includes("## Context pack") && !r.text.includes("## Check ("), r.text);
+  });
+
+  test("default (message): no input handler; the run start attaches a separate message", async () => {
+    for (const env of [{}, { AUTOCHECK_ATTACH: "message" }, { AUTOCHECK_ATTACH: "elsewhere" }] as Record<string, string>[]) {
+      const m = session({ "app.txt": "x\n" }, { ...env, AUTOCHECK_CMD: FAILING });
+      assert.equal(m.pi.handlers.has("input"), false);
+    }
+    const s = session({ "app.txt": "x\n" }, { AUTOCHECK_CMD: FAILING });
+    assert.ok((await s.start("Do it.")).message.content.startsWith("## Context pack"));
+  });
+
+  test("nothing to attach (no pack, no check): the input is left alone", async () => {
+    const s = psession({}, { AUTOCHECK_PACK: "0", AUTOCHECK_DETECT: "0" });
+    assert.equal(await input(s, "Explain this."), undefined);
+  });
+});
+
+describe("AUTOCHECK_BASH_TIMEOUT: the model's own commands may not hang the run", () => {
+  test("a bash call without a timeout gets the default of 300 seconds", async () => {
+    const s = session({ "app.txt": "x\n" });
+    const call = { command: "./report.sh logs" };
+    assert.equal(await s.toolCall("bash", call), undefined, "the call is not blocked");
+    assert.deepEqual(call, { command: "./report.sh logs", timeout: 300 });
+  });
+
+  test("a timeout the model set itself is kept, shorter or longer", async () => {
+    const s = session({ "app.txt": "x\n" }, { AUTOCHECK_BASH_TIMEOUT: "60" });
+    for (const timeout of [5, 900]) {
+      const call = { command: "make", timeout };
+      await s.toolCall("bash", call);
+      assert.equal(call.timeout, timeout);
+    }
+    const unset = { command: "make" } as any;
+    await s.toolCall("bash", unset);
+    assert.equal(unset.timeout, 60);
+  });
+
+  test("0 turns it off; a negative or unreadable value falls back to off or to the default", async () => {
+    const off = session({}, { AUTOCHECK_BASH_TIMEOUT: "0" });
+    assert.equal(off.pi.handlers.has("tool_call"), false);
+    const neg = session({}, { AUTOCHECK_BASH_TIMEOUT: "-5" });
+    assert.equal(neg.pi.handlers.has("tool_call"), false);
+    const junk = session({}, { AUTOCHECK_BASH_TIMEOUT: "soon" });
+    const call = { command: "ls" } as any;
+    await junk.toolCall("bash", call);
+    assert.equal(call.timeout, 300);
+  });
+
+  test("other tools and malformed calls are left alone", async () => {
+    const s = session({ "app.txt": "x\n" });
+    const read = { path: "app.txt" } as any;
+    assert.equal(await s.toolCall("read", read), undefined);
+    assert.equal("timeout" in read, false);
+    assert.equal(await s.toolCall("bash", undefined), undefined);
+    assert.equal(await s.toolCall("bash", "ls"), undefined);
+  });
+
+  test("it works together with AUTOCHECK_PROTECT in one handler", async () => {
+    const s = session({ "tests/test_a.py": "x\n" }, { AUTOCHECK_PROTECT: "tests/" });
+    assert.equal(s.pi.handlers.get("tool_call")?.length, 1);
+    const call = { command: "ls" } as any;
+    await s.toolCall("bash", call);
+    assert.equal(call.timeout, 300);
+    assert.equal((await s.toolCall("write", { path: "tests/test_a.py", content: "y" })).block, true);
+  });
+
+  test("pack-only mode adds no timeout", async () => {
+    const s = session({ "app.txt": "x\n" }, { AUTOCHECK_LOOP: "0" });
+    assert.equal(s.pi.handlers.has("tool_call"), false);
   });
 });

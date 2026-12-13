@@ -8,6 +8,7 @@ A coding agent on a ~35B local model spends most of its turns on routine: listin
 2. **Check loop.** After every turn in which files changed, the harness runs the check itself and reports the result once, short and filtered. The model never has to run the tests.
 3. **Settle guard.** The agent may not finish while the check fails (bounded number of retries).
 4. **Length guard.** A reply that was cut by the output limit before any tool call is continued with a nudge instead of ending the run.
+5. **Command timeout.** A shell command of the model's own that never returns (an endless loop, a program waiting for input) is stopped after five minutes instead of holding the run forever.
 
 The check command comes from, in this order: `AUTOCHECK_CMD`, a fenced block under a "Verification" heading in the prompt, detection from the repository layout, or the model itself through the `set_check` tool.
 
@@ -19,7 +20,7 @@ Results, method and the comparison with Microsoft's HarnessMM are in [STUDY.md](
 pi install git:github.com/OWNER/pi-autocheck        # or: pi -e ./pi-autocheck for one run
 ```
 
-Requires pi ≥ 1.1 and Node ≥ 22.19. No configuration is needed for a repository with recognisable tests.
+Requires pi ≥ 1.1 (measured and tested on 1.10.0) and Node ≥ 22.19. No configuration is needed for a repository with recognisable tests.
 
 ## How the check is found
 
@@ -51,6 +52,8 @@ All settings are environment variables.
 | `AUTOCHECK_TAIL_LINES` / `AUTOCHECK_TAIL_CHARS` | `25` / `2500` | How much check output the model sees. |
 | `AUTOCHECK_PROTECT` | – | Comma-separated path fragments the `edit`/`write` tools may not touch, e.g. `tests/`. |
 | `AUTOCHECK_SYSTEM_NOTE` | `1` | Append a short section to the system prompt that tells the model what the harness does. |
+| `AUTOCHECK_ATTACH` | `message` | Where the pack and the check result go: `message` = a separate message after the prompt, `prompt` = appended to the prompt itself. Both cost the same in our measurements. |
+| `AUTOCHECK_BASH_TIMEOUT` | `300` | Timeout in seconds given to the model's own `bash` calls that set none (pi has no default). `0` = off. A call that sets its own timeout keeps it. |
 
 ## What the model sees
 

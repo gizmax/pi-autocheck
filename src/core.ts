@@ -37,6 +37,10 @@ export interface Config {
   systemNote: boolean;
   /** Check loop, settle guard, length guard and `set_check`. Off = pack-only mode: the harness only attaches the context pack. */
   loop: boolean;
+  /** Where the context pack and the check result go: sent as a separate message after the prompt, or appended to the prompt itself. */
+  attach: "prompt" | "message";
+  /** Timeout in seconds given to the model's `bash` calls that set none (0 = leave them alone). */
+  bashTimeoutS: number;
 }
 
 const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
@@ -58,6 +62,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     protect: (env.AUTOCHECK_PROTECT || "").split(",").map((s) => s.trim()).filter(Boolean),
     systemNote: flag(env.AUTOCHECK_SYSTEM_NOTE, true),
     loop: flag(env.AUTOCHECK_LOOP, true),
+    attach: /^prompt$/i.test((env.AUTOCHECK_ATTACH || "").trim()) ? "prompt" : "message",
+    bashTimeoutS: Math.max(0, num(env.AUTOCHECK_BASH_TIMEOUT, 300)),
   };
 }
 
@@ -108,7 +114,7 @@ export function isTextFile(path: string): boolean {
 export function fingerprint(root: string, files: string[]): string {
   const h = createHash("sha1");
   for (const f of files) {
-    try { const st = statSync(join(root, f)); h.update(`${f}\0${st.size}\0${st.mtimeMs}\n`); } catch { h.update(`${f}\0gone\n`); }
+    try { const st = statSync(join(root, f)); h.update(`${f}\0${st.size}\0${st.mtimeMs}\0${st.mode}\n`); } catch { h.update(`${f}\0gone\n`); }
   }
   return h.digest("hex");
 }

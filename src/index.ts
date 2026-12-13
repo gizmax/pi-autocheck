@@ -60,7 +60,15 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
       if (!cmd) return { content: [{ type: "text", text: "autocheck: empty command, nothing changed." }], details: { ok: null } };
       // A check given by AUTOCHECK_CMD or by the task is not the model's to replace (unless it timed out and is switched off).
       if ((source === "env" || source === "prompt") && !disabled) {
-        return { content: [{ type: "text", text: `autocheck: the check is fixed by the task and cannot be replaced: ${check}` }], details: { ok: null } };
+        // Models call this tool as "run the check now". The check stays, but they get what they came for: its result.
+        if (ctx?.cwd) root = ctx.cwd;
+        if (refresh()) changedEver = true;
+        const r = run()!;
+        const text = `autocheck: the check is fixed by the task and cannot be replaced: ${check}\nIts result right now: ${describe(r)}.` + (r.ok
+          ? " Do not run it yourself. If the task is complete, write the final answer."
+          : r.timedOut ? " The harness will not run it again; verify your work yourself."
+          : ` The harness re-runs it after your next edits; do not run it yourself.\n${r.tail}`);
+        return { content: [{ type: "text", text }], details: { ok: null, checkOk: r.ok } };
       }
       if (ctx?.cwd) root = ctx.cwd;
       check = cmd; source = "model"; disabled = false; settleLoops = 0;
@@ -72,9 +80,8 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
     },
   });
 
-  pi.on("before_agent_start", async (event: any, ctx: any) => {
-    if (ctx?.cwd) root = ctx.cwd;
-    const prompt = String(event?.prompt || "");
+  /** Start of an agent run: resolve the check, build the pack (first run only), take the baseline result. */
+  function prepare(prompt: string): { sections: string[]; packMode: "all" | "partial" | "none" } {
     if (cfg.loop && !cfg.check && cfg.fromPrompt) {
       const fromPrompt = checkFromPrompt(prompt);
       if (fromPrompt) { check = fromPrompt; source = "prompt"; disabled = false; }
@@ -104,17 +111,48 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
     } else {
       print = fingerprint(root, files);
     }
+    return { sections, packMode };
+  }
+
+  // AUTOCHECK_ATTACH=prompt: the pack becomes part of the user's own message instead of a separate message after it.
+  // Measured on a 35B model the two placements cost the same number of turns and output tokens; `message` is the default
+  // because it leaves the user's prompt as they wrote it.
+  let pending: { packMode: "all" | "partial" | "none" } | null = null;
+  if (cfg.attach === "prompt") pi.on("input", async (event: any, ctx: any) => {
+    if (event?.source === "extension" || event?.streamingBehavior) return undefined;   // only a prompt that starts a run
+    const text = String(event?.text || "");
+    if (!text.trim() || text.trimStart().startsWith("/")) return undefined;            // commands, skills and templates expand later
+    if (ctx?.cwd) root = ctx.cwd;
+    const p = prepare(text);
+    pending = { packMode: p.packMode };
+    if (!p.sections.length) return undefined;
+    return { action: "transform", text: `${text.trimEnd()}\n\n${p.sections.join("\n\n")}`, ...(event?.images ? { images: event.images } : {}) };
+  });
+
+  pi.on("before_agent_start", async (event: any, ctx: any) => {
+    if (ctx?.cwd) root = ctx.cwd;
+    const attached = pending;            // set when the input handler already put everything into the prompt
+    pending = null;
+    const p = attached ? { sections: [] as string[], packMode: attached.packMode } : prepare(String(event?.prompt || ""));
     const result: any = {};
-    if (sections.length) result.message = { customType: "autocheck", display: true, content: sections.join("\n\n") };
+    if (p.sections.length) result.message = { customType: "autocheck", display: true, content: p.sections.join("\n\n") };
     if (cfg.systemNote) {
-      const note = systemNote({ hasPack: packMode !== "none", packAll: packMode === "all", hasCheck: !!check && !disabled, loop: cfg.loop });
+      const note = systemNote({ hasPack: p.packMode !== "none", packAll: p.packMode === "all", hasCheck: !!check && !disabled, loop: cfg.loop });
       if (note) result.systemPrompt = String(event?.systemPrompt || "") + note;
     }
     return Object.keys(result).length ? result : undefined;
   });
 
-  if (cfg.protect.length) {
+  // A command of the model's own that never returns (an endless loop, a prompt waiting for input) would hold the run
+  // forever: pi's bash tool has no default timeout. Give such calls one; a call that sets its own timeout keeps it.
+  const bashTimeout = cfg.loop ? cfg.bashTimeoutS : 0;
+  if (cfg.protect.length || bashTimeout > 0) {
     pi.on("tool_call", async (event: any, ctx: any) => {
+      if (event?.toolName === "bash" && bashTimeout > 0 && event.input && typeof event.input === "object" && event.input.timeout === undefined) {
+        event.input.timeout = bashTimeout;
+        return undefined;
+      }
+      if (!cfg.protect.length) return undefined;
       if (event?.toolName !== "edit" && event?.toolName !== "write") return undefined;
       const path = String(event?.input?.path || event?.input?.file_path || "");
       if (!isProtected(path, ctx?.cwd || root, cfg.protect)) return undefined;
