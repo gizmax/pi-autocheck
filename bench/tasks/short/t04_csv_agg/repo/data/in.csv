@@ -1,0 +1,7 @@
+datum,kategorie,castka,mena
+2026-01-01, Jidlo ,"12,50",CZK
+2026-01-02,jidlo,7.5,CZK
+2026-01-02,Doprava,abc,CZK
+2026-01-03,doprava,3,EUR
+2026-01-04,doprava,,CZK
+2026-01-05,Jidlo,1.005,EUR

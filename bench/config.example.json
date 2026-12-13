@@ -1,0 +1,13 @@
+{
+  "pi": "pi",
+  "provider": "my-local",
+  "model": "my-model",
+  "agent_dir": "~/.pi/agent",
+  "system": ["{BENCH}/prompts/worker_system.md"],
+  "base_args": ["-e", "{BENCH}/ext/cap.ts"],
+  "env": {},
+  "metrics_url": "",
+  "ready_cmd": "",
+  "tasks_dir": "{BENCH}/tasks",
+  "runs_dir": "{BENCH}/runs"
+}

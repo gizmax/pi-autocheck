@@ -1,0 +1,5 @@
+# ukázkový import: KÓD;název;ks;cena
+NA-001;kladivo;4;199,00
+NA-002;kleště;2;249.50
+
+SP-010;šroub M6;500;0,80

@@ -1,0 +1,13 @@
+# adresář firmy – export ze starého systému
+1|Jan Novák|jan.novak@example.cz|+420 601 111 222|klient,VIP|19800115
+2|Malá, Eva|Eva.Mala@Example.cz; eva@mala.example|602333444, 00420 602 333 444|Klient , dodavatel,klient|12. 3. 1975
+3|Petr Dlouhý||603 555 666|servis|
+
+4|Karel|karel(at)example.cz|604777888||
+5|Jana Marie Černá|jana@example.cz|+49 30 1234567|klient|19901231
+5|Ondřej Veselý|ondrej@example.cz|605 123 456||
+6|Lucie Bílá|lucie@example.cz|12345|klient|19850230
+7|Zdeněk Tichý||||
+8|Ivana Krátká|ivana@example.cz|606111222|servis
+x9|   |nikdo@example.cz|607 000 111||2001-05-05
+10|Marek Šťastný|marek@example.cz,MAREK@example.cz|+420608222333|Servis,klient|1. 5. 1992

@@ -1,0 +1,66 @@
+--- a/extensions/harnessmm.ts
++++ b/extensions/harnessmm.ts
+@@ -123,7 +123,7 @@
+     },
+   });
+ 
+-  pi.registerTool({
++  const terminalTool: any = {
+     name: "terminal",
+     label: "Terminal",
+     description: [
+@@ -152,7 +152,7 @@
+       }
+       const branch = ctx.sessionManager.getBranch();
+       const messages = branch.filter(entry => entry.type === "message").map(entry => (entry as { message: PiMessage }).message);
+-      const authoring = toAuthoringMessage(messages.at(-1));
++      const authoring = (params as any).__authoring ?? toAuthoringMessage(messages.at(-1));
+       const authoringIndex = messages.length - 1;
+ 
+       let bank: Bank | null = null;
+@@ -262,6 +262,45 @@
+         },
+       };
+     },
++  };
++  pi.registerTool(terminalTool);
++
++  // Strukturované psaní plánu podle referenční konfigurace v23 (reproduction/humaneval_v23/structured_bank_author.mjs):
++  // plochý objekt s 15 klíči, kořenový příkaz + dva následníci hlídaní návratovým kódem 0. Přeloží se na
++  // <CHISEL_PLAN> + kořenové volání terminal a jde stejnou cestou (parseBank + SubstitutionController) jako originál.
++  const S = (d: string) => Type.String({ description: d });
++  pi.registerTool({
++    name: "author_bank",
++    label: "Author bank",
++    description: "Author one literal root command and two explicit future actions. All arguments are emitted by you; the compiler supplies no missing commands. The root runs now; A runs only if the root returns 0, B only if A returns 0, without another model call.",
++    promptSnippet: "Author a root command plus two guarded follow-up commands that run without another turn",
++    parameters: Type.Object({
++      root_command: S("One shell command that WRITES ALL file changes in the same call (closed heredocs with actual newlines, or python3 - <<'PY' ... PY). Do not place checks here."),
++      a_id: S("Always A"), a_after: S("Always root"), a_tool: S("Always terminal"),
++      a_command: S("Literal first check, e.g. a syntax/compile check of the changed files"),
++      a_required_receipt_field: S("Always return_code"), a_return_code: Type.Integer({ description: "Always 0" }),
++      a_selector_upper_tokens: Type.Integer({ description: "Always 8192" }),
++      b_id: S("Always B"), b_after: S("Always A"), b_tool: S("Always terminal"),
++      b_command: S("Literal second check: the verification command from the ticket"),
++      b_required_receipt_field: S("Always return_code"), b_return_code: Type.Integer({ description: "Always 0" }),
++      b_selector_upper_tokens: Type.Integer({ description: "Always 8192" }),
++    }),
++    async execute(toolCallId: string, flat: any, signal: any, onUpdate: any, ctx: any) {
++      const candidates = ["a", "b"].map(p => ({
++        candidate_id: flat[p + "_id"], predecessor_id: flat[p + "_after"], tool: flat[p + "_tool"],
++        arguments: { command: flat[p + "_command"] }, guard: { return_code: flat[p + "_return_code"] },
++        required_receipt_fields: [flat[p + "_required_receipt_field"]],
++        expected_local_cost: { selector_upper_tokens: flat[p + "_selector_upper_tokens"] },
++      }));
++      const root = { command: String(flat.root_command) };
++      const authoring = { role: "assistant", content: [
++        { type: "text", text: "<CHISEL_PLAN>" + JSON.stringify({ candidates }) + "</CHISEL_PLAN>" },
++        { type: "tool-call", id: toolCallId, name: "terminal", arguments: JSON.stringify(root) },
++      ] };
++      ledger.push({ kind: "sar/structured-author-native-compile", native_attempt_id: toolCallId } as any);
++      const out = await terminalTool.execute(toolCallId, { ...root, __authoring: authoring }, signal, onUpdate, ctx);
++      return { ...out, details: { ...(out.details ?? {}), structured: true } };
++    },
+   });
+ }
+ 

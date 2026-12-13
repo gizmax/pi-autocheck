@@ -1,0 +1,22 @@
+{
+  "base": {},
+  "pack": {
+    "args": ["-e", "{ROOT}/src/index.ts"],
+    "env": {"AUTOCHECK_LOOP": "0"}
+  },
+  "autocheck": {
+    "args": ["-e", "{ROOT}/src/index.ts"]
+  },
+  "terminal": {
+    "args": ["-nbt", "-e", "{BENCH}/ext/terminal_only.ts", "-e", "{ROOT}/src/index.ts"],
+    "env": {"AUTOCHECK_LOOP": "0"}
+  },
+  "hmm": {
+    "args": ["-nbt", "-e", "{BENCH}/hmm", "-e", "{ROOT}/src/index.ts"],
+    "env": {
+      "AUTOCHECK_LOOP": "0",
+      "HARNESSMM_POLICY": "{\"version\":6,\"enabled\":true,\"maximum_candidates\":16,\"maximum_fast_steps\":8,\"maximum_public_bytes\":65536}"
+    },
+    "system": {"ticket": ["{BENCH}/prompts/hmm_ticket.md"], "free": ["{BENCH}/prompts/hmm_free.md"]}
+  }
+}

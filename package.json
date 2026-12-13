@@ -1,0 +1,24 @@
+{
+  "name": "pi-autocheck",
+  "version": "0.1.0",
+  "description": "A pi extension that does the routine work around a coding task for the model: context pack, automatic check loop, settle guard.",
+  "license": "MIT",
+  "type": "module",
+  "keywords": ["pi-package", "pi", "pi-extension", "agent-harness", "local-models", "token-efficiency"],
+  "files": ["src", "README.md", "LICENSE"],
+  "pi": { "extensions": ["./src/index.ts"] },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typebox": "^1.1.38",
+    "typescript": "^5.9.0"
+  },
+  "engines": { "node": ">=22.19.0" }
+}

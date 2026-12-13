@@ -1,0 +1,10 @@
+{
+  "number": "2026-0011",
+  "issued": "2026-04-17",
+  "customer": "Stavby Dlouhý a syn",
+  "due_days": 14,
+  "lines": [
+    {"name": "Míchačka 190 l (vráceno)", "qty": "-12", "unit_price": "8990"},
+    {"name": "Lešenářská trubka", "qty": "-40", "unit_price": "412,50", "discount_pct": "2,5"}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "number": "2026-0007",
+  "issued": "2026-12-10",
+  "customer": "Železářství U Kovadliny s.r.o.",
+  "due_days": 14,
+  "discount": "200",
+  "cash": true,
+  "lines": [
+    {"name": "Šroub M6 nerez", "qty": "500", "unit_price": "0,80", "discount_pct": "5"},
+    {"name": "Trubka 3/4\" pozink; 2 m", "qty": "12", "unit_price": "189,90"},
+    {"name": "Odborná příručka", "qty": "3", "unit_price": "249", "rate": "reduced"},
+    {"name": "Doprava", "qty": "1", "unit_price": "150", "rate": "reduced"},
+    {"name": "Vratná paleta", "qty": "2", "unit_price": "250", "rate": "zero"},
+    {"name": "Podložka 6,4", "qty": "5", "unit_price": "0,10"},
+    {"name": "Podložka 8,4", "qty": "5", "unit_price": "0,10"},
+    {"name": "Podložka 10,5", "qty": "5", "unit_price": "0,10"}
+  ]
+}
