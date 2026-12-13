@@ -22,7 +22,7 @@ HarnessMM is used through its published pi extension with one change: plans are 
 
 | | Model A | Model B |
 |---|---|---|
-| Model | Ornith-1.5-35B-A3B, NVFP4 quantisation | Qwen4-35B-A3B, 8-bit-class MLX quantisation |
+| Model | Ornith-1.5-35B-A3B, NVFP4 quantisation | Qwen4-35B-A3B (a community fine-tune), 8-bit-class MLX quantisation |
 | Server | vLLM 0.27.1, prefix cache on | MLX server, prefix cache on |
 | Machine | single-GPU ARM workstation, shared with other jobs | Apple-silicon laptop |
 | Output limit | 32 768 tokens, thinking capped at 8 192 | 32 768 tokens |
@@ -33,11 +33,11 @@ HarnessMM is used through its published pi extension with one change: plans are 
 - 13 short tasks: one to six files to change (fix three bugs, add a CLI option, rename across modules, a migration, a refactor across layers, one bash script). An unassisted model needs 4 to 8 turns.
 - 4 long tasks: a feature across six or seven files of a layered application with 21 to 25 tests, 15 to 20 of which fail at the start. An unassisted model needs 7 to 19 turns on model B and 16 to 61 on model A.
 
-The tickets are in Czech, as in the fleet they were modelled on. Code, identifiers and all harness messages are in English.
+The tickets are in Czech, as in the real tickets they were modelled on. Code, identifiers and all harness messages are in English.
 
 **Two modes.** `ticket`: the prompt ends with the exact verification command. `free`: that block is cut off, so the model (or the harness) has to work out how to check the work. The tests are in the repository in both modes.
 
-**Design.** Variants alternate inside each task and repetition (base, pack, autocheck, terminal, hmm; then the next task), so all variants see the same server conditions. One run at a time per machine. Model B: 3 repetitions of everything. Model A: 2 repetitions; `pack` was left out of the long tasks to fit the machine's schedule.
+**Design.** Variants alternate inside each task and repetition (base, pack, autocheck, terminal, hmm; then the next task), so all variants see the same server conditions. One run at a time per machine. Model B: 3 repetitions of everything. Model A: 2 repetitions; `pack` was left out of the long tasks to fit the time available on its machine.
 
 **Success** is decided by the task's verification script on a clean copy of the tests, so a run cannot pass by editing tests. No run is ever killed: a cap of 70 tool calls ends runaway runs softly.
 

@@ -10,7 +10,7 @@
 | unassisted | 1 | 1 | hardest long task, model A |
 | `pi-autocheck` | 3 | 0 | long tasks, model A |
 
-The variants that take the edit tools away are hit most: all of the change has to fit into one shell command. They usually fail in the first one to four turns, before any file is changed. `pi-autocheck` is not immune to the cut, but it does not end there: the harness tells the model its reply was cut and to continue in smaller steps, and in all three runs the model then finished the task. At the fleet's earlier limit of 16 384 tokens the problem was worse: in the exploration phase model A failed both HarnessMM long-task runs in free mode this way.
+The variants that take the edit tools away are hit most: all of the change has to fit into one shell command. They usually fail in the first one to four turns, before any file is changed. `pi-autocheck` is not immune to the cut, but it does not end there: the harness tells the model its reply was cut and to continue in smaller steps, and in all three runs the model then finished the task. At an earlier output limit of 16 384 tokens the problem was worse: in the exploration phase model A failed both HarnessMM long-task runs in free mode this way.
 
 **Running out of steps.** The other two failures of the unassisted agent were runs on the hardest long task that reached the cap of 70 tool calls with tests still failing (53 and 57 turns). `pi-autocheck` needed 18 to 36 turns for the same task and passed all four runs.
 

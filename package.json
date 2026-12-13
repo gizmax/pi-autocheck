@@ -2,11 +2,35 @@
   "name": "pi-autocheck",
   "version": "0.1.1",
   "description": "A pi extension that does the routine work around a coding task for the model: context pack, automatic check loop, settle guard.",
+  "author": "Tomáš Pflanzer",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gizmax/pi-autocheck.git"
+  },
+  "homepage": "https://github.com/gizmax/pi-autocheck#readme",
+  "bugs": "https://github.com/gizmax/pi-autocheck/issues",
   "type": "module",
-  "keywords": ["pi-package", "pi", "pi-extension", "agent-harness", "local-models", "token-efficiency"],
-  "files": ["src", "README.md", "LICENSE"],
-  "pi": { "extensions": ["./src/index.ts"] },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-extension",
+    "agent-harness",
+    "local-models",
+    "token-efficiency"
+  ],
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "docs/HOW-IT-WORKS.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
@@ -20,5 +44,7 @@
     "typebox": "^1.1.38",
     "typescript": "^5.9.0"
   },
-  "engines": { "node": ">=22.19.0" }
+  "engines": {
+    "node": ">=22.19.0"
+  }
 }

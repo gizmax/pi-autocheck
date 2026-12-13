@@ -2,6 +2,8 @@
 
 **A check-loop harness for local coding agents, measured against an unassisted agent and against Microsoft's HarnessMM on two 35B models.**
 
+Tomáš Pflanzer · December 2026 · `pi-autocheck` 0.1.1 · [repository](https://github.com/gizmax/pi-autocheck)
+
 ## Summary
 
 A coding agent on a local 35B model spends most of its turns on routine: reading files one by one, running the tests, reading the output, running them again. We compared two ways of taking that routine away, on 17 tasks, two models and 834 runs.
@@ -148,7 +150,7 @@ HarnessMM is used through its published pi extension with one change: plans are 
 
 | | Model A | Model B |
 |---|---|---|
-| Model | Ornith-1.5-35B-A3B, NVFP4 quantisation | Qwen4-35B-A3B, 8-bit-class MLX quantisation |
+| Model | Ornith-1.5-35B-A3B, NVFP4 quantisation | Qwen4-35B-A3B (a community fine-tune), 8-bit-class MLX quantisation |
 | Server | vLLM 0.27.1, prefix cache on | MLX server, prefix cache on |
 | Machine | single-GPU ARM workstation, shared with other jobs | Apple-silicon laptop |
 | Output limit | 32 768 tokens, thinking capped at 8 192 | 32 768 tokens |
@@ -159,11 +161,11 @@ HarnessMM is used through its published pi extension with one change: plans are 
 - 13 short tasks: one to six files to change (fix three bugs, add a CLI option, rename across modules, a migration, a refactor across layers, one bash script). An unassisted model needs 4 to 8 turns.
 - 4 long tasks: a feature across six or seven files of a layered application with 21 to 25 tests, 15 to 20 of which fail at the start. An unassisted model needs 7 to 19 turns on model B and 16 to 61 on model A.
 
-The tickets are in Czech, as in the fleet they were modelled on. Code, identifiers and all harness messages are in English.
+The tickets are in Czech, as in the real tickets they were modelled on. Code, identifiers and all harness messages are in English.
 
 **Two modes.** `ticket`: the prompt ends with the exact verification command. `free`: that block is cut off, so the model (or the harness) has to work out how to check the work. The tests are in the repository in both modes.
 
-**Design.** Variants alternate inside each task and repetition (base, pack, autocheck, terminal, hmm; then the next task), so all variants see the same server conditions. One run at a time per machine. Model B: 3 repetitions of everything. Model A: 2 repetitions; `pack` was left out of the long tasks to fit the machine's schedule.
+**Design.** Variants alternate inside each task and repetition (base, pack, autocheck, terminal, hmm; then the next task), so all variants see the same server conditions. One run at a time per machine. Model B: 3 repetitions of everything. Model A: 2 repetitions; `pack` was left out of the long tasks to fit the time available on its machine.
 
 **Success** is decided by the task's verification script on a clean copy of the tests, so a run cannot pass by editing tests. No run is ever killed: a cap of 70 tool calls ends runaway runs softly.
 
@@ -209,7 +211,7 @@ The tickets are in Czech, as in the fleet they were modelled on. Code, identifie
 | unassisted | 1 | 1 | hardest long task, model A |
 | `pi-autocheck` | 3 | 0 | long tasks, model A |
 
-The variants that take the edit tools away are hit most: all of the change has to fit into one shell command. They usually fail in the first one to four turns, before any file is changed. `pi-autocheck` is not immune to the cut, but it does not end there: the harness tells the model its reply was cut and to continue in smaller steps, and in all three runs the model then finished the task. At the fleet's earlier limit of 16 384 tokens the problem was worse: in the exploration phase model A failed both HarnessMM long-task runs in free mode this way.
+The variants that take the edit tools away are hit most: all of the change has to fit into one shell command. They usually fail in the first one to four turns, before any file is changed. `pi-autocheck` is not immune to the cut, but it does not end there: the harness tells the model its reply was cut and to continue in smaller steps, and in all three runs the model then finished the task. At an earlier output limit of 16 384 tokens the problem was worse: in the exploration phase model A failed both HarnessMM long-task runs in free mode this way.
 
 **Running out of steps.** The other two failures of the unassisted agent were runs on the hardest long task that reached the cap of 70 tool calls with tests still failing (53 and 57 turns). `pi-autocheck` needed 18 to 36 turns for the same task and passed all four runs.
 

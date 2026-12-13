@@ -2,6 +2,8 @@
 
 **A check-loop harness for local coding agents, measured against an unassisted agent and against Microsoft's HarnessMM on two 35B models.**
 
+Tomáš Pflanzer · December 2026 · `pi-autocheck` 0.1.1 · [repository](https://github.com/gizmax/pi-autocheck)
+
 ## Summary
 
 A coding agent on a local 35B model spends most of its turns on routine: reading files one by one, running the tests, reading the output, running them again. We compared two ways of taking that routine away, on 17 tasks, two models and 834 runs.

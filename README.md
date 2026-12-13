@@ -28,10 +28,53 @@ Against Microsoft's HarnessMM on the same tasks: the same number of turns, 11 to
 ## Install
 
 ```bash
-pi install git:github.com/OWNER/pi-autocheck        # or: pi -e ./pi-autocheck for one run
+pi install git:github.com/gizmax/pi-autocheck
 ```
 
-Requires pi ≥ 1.1 (measured and tested on 1.10.0) and Node ≥ 22.19. No configuration is needed for a repository with recognisable tests.
+Or, without installing, for one run from a clone:
+
+```bash
+git clone https://github.com/gizmax/pi-autocheck
+pi -e ./pi-autocheck -p "your task"
+```
+
+Requires pi ≥ 1.1 (measured and tested on 1.10.0), Node ≥ 22.19 and `bash`. No configuration is needed for a repository with recognisable tests.
+
+Developed and measured with pi running on macOS. Linux should behave the same, but the part that kills a timed-out check together with its child processes has only been verified on macOS. Windows is untested.
+
+## Quick start
+
+In a repository with tests, give pi a task the way you always do:
+
+```bash
+cd my-project
+pi -p "slugify() must strip diacritics and must not return leading or trailing dashes"
+```
+
+The extension finds the test command, attaches the files and the failing test output to the first request, re-runs the tests after every turn that changed files, and sends the agent back if it tries to finish while they fail. You will see its messages in the session, prefixed with `autocheck:`.
+
+If the check is not the project's test suite, name it:
+
+```bash
+AUTOCHECK_CMD="make lint test" pi -p "…"
+```
+
+or put it into the task itself, which is handy for tickets written by another agent or a script:
+
+````markdown
+Fix the rounding in `invoice/total.py`.
+
+## Verification
+```bash
+python3 -m pytest tests/test_total.py -q
+```
+````
+
+To keep the agent away from the tests:
+
+```bash
+AUTOCHECK_PROTECT=tests/ pi -p "…"
+```
 
 ## How the check is found
 
@@ -104,6 +147,29 @@ The check command is executed by the harness with the same rights as the agent's
 - The context pack costs input tokens on every request. With a prefix cache (vLLM, llama.cpp, MLX servers) this is nearly free; with a provider that bills every input token it is a trade.
 - Known limitations: nested git repositories are not walked into, and the pack is built once, at the start.
 
+## Troubleshooting
+
+| What you see | Why | What to do |
+|---|---|---|
+| No `autocheck:` message at all | the extension is not loaded, or nothing was recognised as a check and no file fits the pack | check `pi list`; set `AUTOCHECK_CMD` |
+| "It passes before any change" | the check does not cover the task (the new behaviour has no test yet) | let the model write the test first, or give a check that fails |
+| The wrong command was detected | detection goes by repository layout | `AUTOCHECK_CMD`, or a `## Verification` block in the prompt |
+| "the check timed out … will not run it again" | the check took longer than `AUTOCHECK_TIMEOUT_MS` | raise the timeout, or use a faster subset of the tests as the check |
+| The run ends with a failing check | the settle guard sends the agent back at most `AUTOCHECK_SETTLE_LOOPS` times | raise it, or accept that the task needs you |
+| The model re-reads files that are in the pack | some models ignore the note | harmless; it costs turns, not correctness |
+| A reply is cut at the output limit again and again | the model plans the whole change in one reply | raise the model's output limit to at least 32k tokens and cap its thinking |
+| Very large first request | the whole repository fits the 60 kB budget | lower `AUTOCHECK_PACK_BYTES`; with a prefix cache the pack is paid once |
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [STUDY.md](STUDY.md) | the measurements: method, tables, failure modes, limits, and a guide to checking the result on your own model |
+| [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | what the extension does at each point of a run, rule by rule |
+| [bench/README.md](bench/README.md) | the benchmark: tasks, variants, runner, result format, analysis |
+| [CHANGELOG.md](CHANGELOG.md) | versions |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | development, bug reports, sharing a measurement |
+
 ## Development
 
 ```bash
@@ -114,6 +180,8 @@ npm run typecheck
 
 The benchmark that produced the numbers in the study lives in [`bench/`](bench/README.md).
 
-## Licence
+## Author and licence
+
+Written by Tomáš Pflanzer. If you use the extension or the measurements, [CITATION.cff](CITATION.cff) has the reference.
 
 MIT. `bench/hmm/` is a patched copy of Microsoft's `pi-harnessmm` (Apache-2.0); see the notice there.

@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software or its measurements, please cite it as below."
+title: "pi-autocheck: doing the routine for the model. A check-loop harness for local coding agents, measured against an unassisted agent and Microsoft's HarnessMM"
+type: software
+authors:
+  - family-names: Pflanzer
+    given-names: Tomáš
+version: 0.1.1
+date-released: 2026-12-13
+license: MIT
+repository-code: "https://github.com/gizmax/pi-autocheck"
+url: "https://github.com/gizmax/pi-autocheck/blob/main/STUDY.md"
+keywords:
+  - coding agents
+  - local models
+  - agent harness
+  - benchmark
