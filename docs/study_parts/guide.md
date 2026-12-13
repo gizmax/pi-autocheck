@@ -14,7 +14,7 @@ The numbers above are for two models. Whether they hold for yours takes about an
 4. **Add your own tasks.** A task is a directory with `repo/`, `ticket.md` and `verify.sh`. Five real tickets from your own backlog tell you more than our seventeen synthetic ones.
 5. **Check the two failure modes before trusting a long run.**
    - *Output limit.* If a run ends with stop reason `length` and no edit, the model spent its whole output budget thinking. Raise the output limit and cap thinking (on vLLM: `thinking_token_budget` in the request; in pi: `samplingParams` of the model in `models.json`). The length guard continues such a reply, but a model that keeps planning will hit the limit again.
-   - *Runaway runs.* Look at the maximum, not only the mean. Without a check loop our baseline and the pack-only variant had runs of 36 to 52 turns on tasks that normally take 6.
+   - *Runaway runs.* Look at the maximum, not only the mean. Without a check loop the pack-only and terminal-only variants had runs of 38 and 52 turns on tasks that normally take 6.
 6. **Keep the check cheap and safe.** It runs after every turn that changed files. Seconds, no network, no side effects.
 
 ### Settings that mattered here

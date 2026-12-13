@@ -2,30 +2,27 @@
 
 **A check-loop harness for local coding agents, measured against an unassisted agent and against Microsoft's HarnessMM on two 35B models.**
 
-<!-- TODO verify every number in this part against bench/results/CLAIMS.md and SUMMARY.md once final_A is complete -->
-
 ## Summary
 
-A coding agent on a local 35B model spends most of its turns on routine: reading files one by one, running the tests, reading the output, running them again. We compared two ways of taking that routine away, on 17 tasks, two models and 795 runs.
+A coding agent on a local 35B model spends most of its turns on routine: reading files one by one, running the tests, reading the output, running them again. We compared two ways of taking that routine away, on 17 tasks, two models and 834 runs.
 
 - **`pi-autocheck`** (this repository): the harness attaches the files and the current test result before the first request, runs the check itself after every turn that changed files, and does not let the agent finish while the check fails.
 - **HarnessMM** (Microsoft): the model writes a plan with the commands it expects to run next, and the harness executes the steps whose predictions hold without asking the model again.
 
 What the measurements show:
 
-1. **Both cut model turns by about half.** Against the unassisted agent, `pi-autocheck` needs 39 to 71 % fewer turns and HarnessMM 35 to 70 % fewer, depending on model, task length and mode. Between the two there is no reliable difference in turns.
-2. **`pi-autocheck` gets there with less generated text.** It produces 17 to 45 % fewer output tokens than HarnessMM in seven of eight comparisons, and finishes 15 to 40 % sooner in those seven. On a local server, output tokens are what takes time.
-3. **Fewer turns did not always mean less time.** Against the unassisted agent, `pi-autocheck` was about 20 % faster on model A and no faster on model B (−9 to +22 %, intervals include zero). Model B is quick per turn, so saved turns save little, and the model writes more per turn when it has the whole repository in front of it. HarnessMM and the terminal-only variant were slower than the unassisted agent in every comparison (+6 to +71 %).
-4. **`pi-autocheck` was the only variant that never failed a task**: 0 of 160 runs, against 2 of 161 for the unassisted agent, 2 of 161 for terminal-only, 3 of 160 for HarnessMM and 1 of 153 for context-only. Seven of the eight failures were on the two hardest tasks; six were replies cut off at the output limit, all in variants that either take the edit tools away or give context without a check.
-5. **Context alone is not enough.** The files without the check loop helped model B (−24 to −47 % turns) and did nothing for model A (−10 to +13 %).
+1. **Both cut model turns by about half or more.** Against the unassisted agent, `pi-autocheck` needs 37 to 71 % fewer turns and HarnessMM 35 to 80 % fewer, depending on model, task length and mode; all sixteen intervals exclude zero. Between the two there is no reliable difference in turns. HarnessMM's two lowest figures, on model A's long tasks, include runs that failed after one to four turns; among the runs that solved those tasks the two needed the same number of turns (17.7 and 18.2).
+2. **`pi-autocheck` gets there with less generated text.** It produces 11 to 36 % fewer output tokens than HarnessMM in all eight comparisons (the interval excludes zero in five) and finishes 4 to 35 % sooner (reliably in four). On a local server, output tokens are what takes time.
+3. **Fewer turns did not buy time against the unassisted agent.** `pi-autocheck` ranged from 20 % faster to 28 % slower, and only one of the eight intervals excludes zero (model A, short tasks, free mode: −20 %). The models write as much in fewer, longer turns. HarnessMM was slower than the unassisted agent in seven of eight comparisons (−10 to +57 %, reliably in all four on model B), and the terminal-only variant was never faster (+0 to +71 %).
+4. **`pi-autocheck` was the only variant that never failed a task**: 0 of 170 runs, against 3 of 170 for the unassisted agent, 5 of 170 for terminal-only, 8 of 170 for HarnessMM and 1 of 154 for context-only. All 17 failures were on the long tasks, 14 of them on model A, and 14 were replies cut off at the output limit. `pi-autocheck` had its reply cut in three runs too; its guard told the model to continue in smaller steps and all three passed.
+5. **On the long tasks of model A the difference is in what a solved task costs.** `pi-autocheck` solved 16 of 16 runs, the unassisted agent 13, terminal-only 12, HarnessMM 9. Counting the time of failed runs in, one solved task cost 578 seconds with `pi-autocheck`, 686 unassisted, 857 terminal-only and 1 170 with HarnessMM.
+6. **Context alone is not enough.** The files without the check loop helped model B (−24 to −47 % turns) and did nothing for model A (−10 to +13 %).
 
-What this is not: a ranking of the two projects. HarnessMM was built for long command sequences with expensive round trips, and our tasks are short edit-and-test jobs on a local server with a prefix cache, which is the case a check loop is built for. The plan authoring tool is our adapter, not the authors' release (see *What was compared*).
+What this is not: a ranking of the two projects. HarnessMM was built for long command sequences with expensive round trips, and our tasks are edit-and-test jobs on a local server with a prefix cache, which is the case a check loop is built for. The plan authoring tool is our adapter, not the authors' release (see *What was compared*).
 
-**If you run a local model on coding tasks that have tests:** let the harness run the tests and hand the model the result, keep the edit tools, and raise the output limit to at least 32k tokens. The rest of this document says how we measured that, where it fails, and how to check it on your own model in about an hour.
+**If you run a local model on coding tasks that have tests:** let the harness run the tests and hand the model the result, keep the edit tools, raise the output limit to at least 32k tokens, and make the harness react when a reply is cut instead of ending the run. The rest of this document says how we measured that, where it fails, and how to check it on your own model in about an hour.
 
 ## Results
-
-<!-- TODO verify the reading notes against the final tables -->
 
 Turns per task, by variant. Dots are means over all runs of a cell; bars are 95 % bootstrap intervals over tasks. Blue is `pi-autocheck`.
 
@@ -42,8 +39,8 @@ The tables give the same data with the pass counts and output tokens. "vs base" 
 | Tasks | Mode | Variant | Passed | Turns | Turns vs base (95 % CI) | Output tokens | Wall time | Wall vs base (95 % CI) |
 |---|---|---|---|---|---|---|---|---|
 | short | ticket | base | 26/26 | 7.2 | – | 2615 | 47 s | – |
-| short | ticket | pack | 25/25 | 6.6 | -10 % (-41 to +31) | 3045 | 51 s | +6 % (-37 to +58) |
-| short | ticket | **autocheck** | 25/25 | 4.1 | -39 % (-58 to -18) | 2021 | 34 s | -21 % (-44 to +7) |
+| short | ticket | pack | 26/26 | 6.5 | -10 % (-41 to +31) | 2964 | 50 s | +6 % (-37 to +58) |
+| short | ticket | **autocheck** | 26/26 | 4.5 | -37 % (-58 to -15) | 2382 | 40 s | -14 % (-43 to +14) |
 | short | ticket | terminal | 26/26 | 6.7 | -7 % (-33 to +23) | 4072 | 67 s | +44 % (-20 to +121) |
 | short | ticket | hmm | 26/26 | 4.1 | -43 % (-56 to -27) | 3099 | 50 s | +6 % (-16 to +35) |
 | short | free | base | 26/26 | 7.3 | – | 2462 | 41 s | – |
@@ -51,16 +48,16 @@ The tables give the same data with the pass counts and output tokens. "vs base" 
 | short | free | **autocheck** | 26/26 | 4.3 | -41 % (-56 to -22) | 1999 | 33 s | -20 % (-36 to -2) |
 | short | free | terminal | 26/26 | 7.5 | +3 % (-18 to +28) | 4236 | 71 s | +71 % (-12 to +197) |
 | short | free | hmm | 26/26 | 4.7 | -35 % (-51 to -17) | 3128 | 51 s | +23 % (-5 to +52) |
-| long | ticket | base | 2/3 | 29.7 | – | 28165 | 465 s | – |
-| long | ticket | **autocheck** | 3/3 | 16.7 | -44 % (-59 to -29) | 17363 | 302 s | -35 % (-47 to -8) |
-| long | ticket | terminal | 2/3 | 17.7 | -40 % (-97 to +0) | 30934 | 512 s | +10 % (-21 to +49) |
-| long | ticket | hmm | 2/3 | 11.7 | -61 % (-97 to -33) | 31315 | 500 s | +7 % (-28 to +50) |
-| long | free | base | 2/2 | 28.0 | – | 20379 | 342 s | – |
-| long | free | **autocheck** | 2/2 | 11.5 | -59 % (-84 to -39) | 25703 | 407 s | +19 % (+6 to +38) |
-| long | free | terminal | 2/2 | 14.5 | -48 % (-64 to -35) | 23865 | 415 s | +21 % (+7 to +30) |
-| long | free | hmm | 2/2 | 8.5 | -70 % (-87 to -48) | 27003 | 417 s | +22 % (+2 to +51) |
+| long | ticket | base | 7/8 | 40.2 | – | 37432 | 650 s | – |
+| long | ticket | **autocheck** | 8/8 | 18.8 | -53 % (-59 to -47) | 31500 | 561 s | -14 % (-40 to +6) |
+| long | ticket | terminal | 7/8 | 27.4 | -32 % (-50 to -20) | 42893 | 741 s | +14 % (+2 to +30) |
+| long | ticket | hmm | 5/8 | 8.0 | -80 % (-93 to -54) | 35380 | 586 s | -10 % (-39 to +42) |
+| long | free | base | 6/8 | 30.6 | – | 27168 | 464 s | – |
+| long | free | **autocheck** | 8/8 | 17.8 | -42 % (-58 to -24) | 33643 | 596 s | +28 % (-5 to +51) |
+| long | free | terminal | 5/8 | 11.6 | -62 % (-85 to -41) | 32315 | 545 s | +17 % (-8 to +43) |
+| long | free | hmm | 4/8 | 13.8 | -55 % (-91 to -15) | 41973 | 730 s | +57 % (-9 to +101) |
 
-280 runs recorded, 2 of them hit a server outage and are excluded.
+334 runs recorded, 10 of them hit a server outage and are excluded.
 
 ### Model B (35B MoE, MLX)
 
@@ -93,10 +90,10 @@ The tables give the same data with the pass counts and output tokens. "vs base" 
 
 | Model | Tasks | Mode | Turns | Output tokens | Wall time |
 |---|---|---|---|---|---|
-| A | short | ticket | +7 % (-19 to +40) | -30 % (-51 to -4) | -26 % (-48 to +1) |
+| A | short | ticket | +9 % (-18 to +42) | -23 % (-50 to +1) | -19 % (-47 to +8) |
 | A | short | free | -8 % (-27 to +17) | -36 % (-51 to -8) | -35 % (-50 to -7) |
-| A | long | ticket | +43 % (-39 to +2100) | -45 % (-57 to -35) | -40 % (-61 to -26) |
-| A | long | free | +35 % (-69 to +375) | -5 % (-10 to +0) | -2 % (-9 to +4) |
+| A | long | ticket | +134 % (-1 to +596) | -11 % (-59 to +56) | -4 % (-59 to +75) |
+| A | long | free | +29 % (-26 to +527) | -20 % (-27 to +4) | -18 % (-28 to +13) |
 | B | short | ticket | +19 % (-1 to +44) | -26 % (-43 to -5) | -17 % (-32 to +3) |
 | B | short | free | +11 % (-6 to +35) | -36 % (-51 to -16) | -26 % (-40 to -9) |
 | B | long | ticket | -5 % (-36 to +71) | -17 % (-28 to -7) | -15 % (-26 to -3) |
@@ -105,11 +102,27 @@ The tables give the same data with the pass counts and output tokens. "vs base" 
 **How to read them.**
 
 - *Turns* fall for every variant that gets both context and a way to skip routine. The two variants without that (`pack` on model A, `terminal` on model A's short tasks) stay at the baseline.
-- *Output tokens* go the other way for everything except `pi-autocheck`: a plan, a heredoc edit or a "now I have all files, let me write everything" reply is more text than a sequence of small edits.
+- *Output tokens* go up for everything except `pi-autocheck` on most rows: a plan, a heredoc edit or a "now I have all files, let me write everything" reply is more text than a sequence of small edits. `pi-autocheck` stays between −19 and +24 % of the baseline; the highest figure (model A, long tasks, free mode) is also where it solved two runs the baseline did not.
 - *Wall time* follows output tokens, not turns, on both servers. This is the main practical point for local models: a harness that saves turns by making the model generate more can end up slower.
-- The long-task rows rest on four tasks. Read them for direction.
+- *Passed* matters on the long rows of model A. A run that fails after a cut reply is short, so a variant that fails early looks cheap in turns and time. The next table counts the cost of failed runs in.
 
-Per-task tables, medians, maxima and total tokens for model A are in [`bench/results/TABLES.md`](bench/results/TABLES.md). The raw runs are in `bench/results/final_A.jsonl` and `final_B.jsonl`, one JSON object per run.
+**Long tasks: what one solved task costs.** Both modes together. "Per solved task" divides the total over all runs, failed ones included, by the number of solved runs.
+
+| Model | Variant | Solved | Turns, solved runs only | Wall time per solved task | Output tokens per solved task |
+|---|---|---|---|---|---|
+| A | base | 13/16 | 34.5 | 686 s | 39 754 |
+| A | **autocheck** | 16/16 | 18.2 | 578 s | 32 572 |
+| A | terminal | 12/16 | 25.6 | 857 s | 50 139 |
+| A | hmm | 9/16 | 17.7 | 1 170 s | 68 758 |
+| B | base | 24/24 | 11.6 | 133 s | 16 305 |
+| B | pack | 23/24 | 7.7 | 175 s | 22 215 |
+| B | **autocheck** | 24/24 | 3.6 | 139 s | 17 740 |
+| B | terminal | 23/24 | 6.0 | 180 s | 23 103 |
+| B | hmm | 23/24 | 3.8 | 193 s | 25 548 |
+
+The long rows rest on four tasks and two or three repetitions. Read them for direction.
+
+Per-task tables, medians, maxima and total tokens for model A are in [`bench/results/TABLES.md`](bench/results/TABLES.md); every count quoted in the text of this document is regenerated by `bench/claims.py` into [`bench/results/CLAIMS.md`](bench/results/CLAIMS.md). The raw runs are in `bench/results/final_A.jsonl` and `final_B.jsonl`, one JSON object per run.
 
 ## What was compared
 
@@ -144,7 +157,7 @@ HarnessMM is used through its published pi extension with one change: plans are 
 **Tasks.** 17 tasks, each a small repository with a test suite, a ticket and a verification script.
 
 - 13 short tasks: one to six files to change (fix three bugs, add a CLI option, rename across modules, a migration, a refactor across layers, one bash script). An unassisted model needs 4 to 8 turns.
-- 4 long tasks: a feature across six or seven files of a layered application with 21 to 25 tests, 15 to 20 of which fail at the start. An unassisted model needs 10 to 40 turns.
+- 4 long tasks: a feature across six or seven files of a layered application with 21 to 25 tests, 15 to 20 of which fail at the start. An unassisted model needs 7 to 19 turns on model B and 16 to 61 on model A.
 
 The tickets are in Czech, as in the fleet they were modelled on. Code, identifiers and all harness messages are in English.
 
@@ -162,7 +175,7 @@ The tickets are in Czech, as in the fleet they were modelled on. Code, identifie
 
 **Statistics.** For each variant and task the runs are averaged; the change against the baseline is the ratio of the sums of those per-task means, minus one. The 95 % interval is a percentile bootstrap over tasks (4 000 resamples), because tasks, not runs, are the unit that generalises. With only four long tasks the intervals for the long suite are rough and should be read as "direction and size", not as a test.
 
-**Exclusions.** A run that hit a server outage (connection error, server restart) is excluded and repeated; the count is under each table. On model A outages came from the machine's job queue parking the model server; on model B from two short connection drops.
+**Exclusions.** A run that hit a server outage is excluded and repeated; the count is under each table. An outage is recognised from the run's own event log: a connection error, a request the server aborted, or an engine error reported by the server. On model A outages came from the machine's job queue parking the model server for other work; on model B from two short connection drops. Three runs on model A were first recorded as failures of the model, because the runner recognised only connection errors. Reading the event logs showed the server had aborted the request (two runs) or reported an engine error (one run); the runner was corrected, the three rows are flagged in the result file with a note, and the runs were repeated like any other outage.
 
 **What ran besides the variant.** Every run, in every variant, used the same worker system prompt ([`bench/prompts/worker_system.md`](bench/prompts/worker_system.md)), which tells the model to run verification commands itself, and a site-specific safety extension that blocks destructive shell commands. Neither favours a variant, but the system prompt is one reason why the unassisted baseline spends turns on running tests.
 
@@ -171,33 +184,48 @@ The tickets are in Czech, as in the fleet they were modelled on. Code, identifie
 - **It needs no check and no tests.** A plan is a prediction of the next commands, whatever they are. The check loop needs a command whose exit code means "done".
 - **It removes the round trip, not only the routine.** When the model's prediction holds, several commands run on one request. Where a round trip is expensive (a remote model with seconds of latency per request, or input tokens that are billed on every turn) that matters more than it does on a local server with a prefix cache.
 - **It is the right tool for long command sequences** (build, migrate, deploy, inspect), which our tasks do not contain. A check loop does nothing for a task that is twenty shell commands and no test.
-- **Its guard is conservative, and the plans are used.** A successor runs only when the receipt of the previous step matches what the model predicted. In 131 of the 134 runs where a plan was written, at least one step ran without another model turn.
+- **Its guard is conservative, and the plans are used.** A successor runs only when the receipt of the previous step matches what the model predicted. In 136 of the 139 runs where a plan was written, at least one step ran without another model turn.
 
 ## What works better for a local 35B model
 
-- **Do not ask the model to predict; do the deterministic part yourself.** Which files matter, what the test command is and whether the tests pass are facts the harness can compute. A plan asks the model to generate the same facts as predictions, and generating is the slow part of a local model: HarnessMM's plans cost 20 to 50 % more output tokens than our loop for the same number of turns.
-- **Keep the edit tools.** In terminal-only variants every edit is a heredoc or a Python one-liner inside a shell command. Both models can do it, but they generate more (model A: 4 100 output tokens per short task against 2 600 with the built-in tools), and on the hardest long tasks the "write everything in one command" turn ran into the output limit. With `edit` and `write` available the same models never hit the limit.
+- **Do not ask the model to predict; do the deterministic part yourself.** Which files matter, what the test command is and whether the tests pass are facts the harness can compute. A plan asks the model to generate the same facts as predictions, and generating is the slow part of a local model: our loop needed 11 to 36 % fewer output tokens than HarnessMM's plans for the same number of turns.
+- **Keep the edit tools.** In terminal-only variants every edit is a heredoc or a Python one-liner inside a shell command. Both models can do it, but they generate more (model A: about 4 100 output tokens per short task against 2 500 with the built-in tools), and on the long tasks the "write everything in one command" turn ran into the output limit: 12 of the 14 failures caused by a cut reply were in the two variants without edit tools.
 - **One message per turn, short.** Report the check once after all edits of a turn, with the last informative lines only. Reporting after every edit raised tokens by 41 % in the first prototype.
-- **Guard the exit.** Both models sometimes declare success while the check fails (6 of 158 autocheck runs). One bounded "the check still fails" message fixed every one of them.
-- **Do not expect time back where a turn is cheap.** Time follows generated text, not turns. On model B an unassisted turn takes 2.4 seconds and the round trip itself costs almost nothing, so with half the turns the model simply wrote the same amount in longer turns (4.9 seconds each) and finished no sooner. On model A a turn takes 6 seconds and carries more overhead; there the same halving was worth about 20 % of the time on short tasks.
+- **Guard the exit.** Both models sometimes declare success while the check fails (5 of 170 autocheck runs). One bounded "the check still fails" message fixed every one of them.
+- **Guard the cut reply.** A reply that hits the output limit normally ends the run with nothing done. Telling the model that its reply was cut and to continue in smaller steps rescued all three such runs; without that message every other variant lost 14 of 15.
+- **Do not expect time back where a turn is cheap.** Time follows generated text, not turns. On model B an unassisted turn takes 2.4 seconds and the round trip itself costs almost nothing, so with half the turns the model simply wrote the same amount in longer turns (4.9 seconds each) and finished no sooner. On model A a turn takes 6 seconds and carries more overhead; there the same halving was worth 14 to 20 % of the time on short tasks, with only the free-mode figure clear of zero. What the loop buys on a local model is fewer requests and fewer failed runs, not a shorter run.
 - **Give the model's own commands a timeout.** One run waited 22 minutes on an endless loop the model had written itself. An agent without a default command timeout cannot be left unattended.
 - **Context alone is not enough.** Model A with the pack but without the check loop was no better than the baseline and produced the longest runs of the whole benchmark.
 
 ## Failure modes
 
-**Output limit before the first edit.** Six runs ended with the model's reply cut at the output limit (32 768 tokens) in its very first turn, and five of them failed: four terminal-only or HarnessMM runs and one pack-only run, on the two hardest long tasks, on both models. In each case the model tried to produce the entire multi-file change in one reply. A cap on thinking tokens did not prevent it: model A stopped thinking at the cap and then continued the same deliberation as visible text (87 000 characters of "wait, let me check…"). Neither the baseline nor `autocheck` hit the limit in 318 runs; with edit tools and an early check result the models work in smaller steps. At the fleet's earlier limit of 16 384 tokens the problem was worse: in the exploration phase model A failed both HarnessMM long-task runs in free mode this way.
+**A reply cut at the output limit.** Eighteen runs had a reply cut at the limit of 32 768 tokens, and fourteen of them failed. In each case the model tried to produce the entire multi-file change, or a complete analysis of it, in one reply. A cap on thinking tokens did not prevent it: model A stopped thinking at the cap and then continued the same deliberation as visible text (87 000 characters of "wait, let me check…").
 
-**Runaway runs.** On model A the short tasks normally take 4 to 8 turns, but 11 runs without a check loop took 15 or more (baseline up to 18, pack-only up to 52, terminal-only up to 38, HarnessMM up to 23). Typical pattern: a test keeps failing, the model re-reads and re-runs with small variations. With `autocheck` no short run exceeded 13 turns. Model B does not show this.
+| Variant | Runs with a cut reply | Failed | Where |
+|---|---|---|---|
+| HarnessMM | 7 | 7 | long tasks, six on model A |
+| terminal-only | 5 | 5 | long tasks, four on model A |
+| context only | 2 | 1 | long tasks, model B |
+| unassisted | 1 | 1 | hardest long task, model A |
+| `pi-autocheck` | 3 | 0 | long tasks, model A |
 
-**Plans that are not written.** Model B authored a plan in 99 of 102 HarnessMM runs, model A in 35 of 57. When no plan is written, HarnessMM is the terminal-only variant with a larger system prompt.
+The variants that take the edit tools away are hit most: all of the change has to fit into one shell command. They usually fail in the first one to four turns, before any file is changed. `pi-autocheck` is not immune to the cut, but it does not end there: the harness tells the model its reply was cut and to continue in smaller steps, and in all three runs the model then finished the task. At the fleet's earlier limit of 16 384 tokens the problem was worse: in the exploration phase model A failed both HarnessMM long-task runs in free mode this way.
+
+**Running out of steps.** The other two failures of the unassisted agent were runs on the hardest long task that reached the cap of 70 tool calls with tests still failing (53 and 57 turns). `pi-autocheck` needed 18 to 36 turns for the same task and passed all four runs.
+
+**Reporting work that did not happen.** One HarnessMM run on model A ended after a single turn: the model wrote that it had edited the files and that all tests passed, without having called a tool. Nothing in that variant checks the claim. This is the case the settle guard exists for.
+
+**Runaway runs.** On model A the short tasks normally take 4 to 8 turns, but 11 runs without a check loop took 15 or more (baseline up to 18, pack-only up to 52, terminal-only up to 38, HarnessMM up to 23). Typical pattern: a test keeps failing, the model re-reads and re-runs with small variations. With `autocheck` one short run reached 15 turns and none went beyond. Model B does not show this.
+
+**Plans that are not written.** Model B authored a plan in 99 of 102 HarnessMM runs, model A in 40 of 68. When no plan is written, HarnessMM is the terminal-only variant with a larger system prompt.
 
 **Tasks where the loop does not help.** The one bash-script task (`t10`): the models debug a shell script by running it, which no check loop replaces; `autocheck` needed as many turns as the baseline there. It also exposed two defects of version 0.1.0 that are fixed in 0.1.1: `chmod +x` did not count as a change, so the check was not re-run, and model B called `set_check` to ask for a re-run and got a bare refusal.
 
 **A command that never returns.** In the re-measurement of version 0.1.1 one run of model B wrote a shell script with an endless loop and ran it. pi's `bash` tool has no default timeout, so the run stood still for 22 minutes until we stopped the script by hand (the agent itself was not touched and then finished the task). Version 0.1.1 gives such calls a timeout.
 
-**Finishing with a failing check.** The settle guard fired in 6 of 158 `autocheck` runs; all six then passed.
+**Finishing with a failing check.** The settle guard fired in 5 of 170 `autocheck` runs; all five then passed.
 
-**Editing the tests.** Did not happen in any of the 789 runs, with or without protection. Success is verified on a clean copy of the tests regardless.
+**Editing the tests.** Did not happen in any of the 834 runs, with or without protection. Success is verified on a clean copy of the tests regardless.
 
 ## Version 0.1.1: what the benchmark changed in the harness
 
@@ -270,7 +298,7 @@ The numbers above are for two models. Whether they hold for yours takes about an
 4. **Add your own tasks.** A task is a directory with `repo/`, `ticket.md` and `verify.sh`. Five real tickets from your own backlog tell you more than our seventeen synthetic ones.
 5. **Check the two failure modes before trusting a long run.**
    - *Output limit.* If a run ends with stop reason `length` and no edit, the model spent its whole output budget thinking. Raise the output limit and cap thinking (on vLLM: `thinking_token_budget` in the request; in pi: `samplingParams` of the model in `models.json`). The length guard continues such a reply, but a model that keeps planning will hit the limit again.
-   - *Runaway runs.* Look at the maximum, not only the mean. Without a check loop our baseline and the pack-only variant had runs of 36 to 52 turns on tasks that normally take 6.
+   - *Runaway runs.* Look at the maximum, not only the mean. Without a check loop the pack-only and terminal-only variants had runs of 38 and 52 turns on tasks that normally take 6.
 6. **Keep the check cheap and safe.** It runs after every turn that changed files. Seconds, no network, no side effects.
 
 ### Settings that mattered here
@@ -288,7 +316,7 @@ The numbers above are for two models. Whether they hold for yours takes about an
 - **Every task has tests.** That is the case the check loop is built for. In free mode the instruction to run them is gone but the tests are still there to be detected. For work without an executable check (documentation, exploratory changes, UI) only the context pack applies, and on model A the pack alone did not help.
 - **Synthetic tasks.** Seventeen small Python repositories (one bash task) written for this benchmark, with tickets that state the requirements precisely. Real tickets are vaguer and real repositories do not fit into 60 kB; then the pack holds only the files the ticket names plus tests, and that mode was exercised by unit tests, not by the benchmark.
 - **HarnessMM was not run the way its authors run it.** Their controller and policy are used unchanged, but the plan authoring tool is our adapter, the tasks are ours, and policy v6 was trained on their data, not on these models. Their paper's setting (many steps, expensive round trips) is not the one measured here. Read the comparison as "what each idea gives a 35B local model on short edit-and-test tasks", not as a ranking of the two projects.
-- **Few long tasks.** Four tasks, two or three repetitions. The direction is consistent across models and modes; the size of the effect is uncertain.
+- **Few long tasks.** Four tasks, two or three repetitions. The direction is consistent across models and modes; the size of the effect is uncertain. The pass counts on model A's long tasks (16, 13, 12 and 9 of 16) are small numbers: they show which variants fail and how, not a failure rate.
 - **Wall time depends on the server.** Model A's machine was shared with other jobs during the benchmark, so its wall times carry extra noise. The alternating design spreads that noise evenly across variants but does not remove it.
 - **One agent, one prompt style.** All runs use pi with one worker system prompt. The baseline's habits (read, edit, run tests, re-run tests) are partly a product of that prompt.
 - **Czech tickets.** The models read Czech tickets and English harness messages. We did not test whether the language mix matters.

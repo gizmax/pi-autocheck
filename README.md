@@ -12,7 +12,18 @@ A coding agent on a ~35B local model spends most of its turns on routine: listin
 
 The check command comes from, in this order: `AUTOCHECK_CMD`, a fenced block under a "Verification" heading in the prompt, detection from the repository layout, or the model itself through the `set_check` tool.
 
-Results, method and the comparison with Microsoft's HarnessMM are in [STUDY.md](STUDY.md).
+## What it did in our measurements
+
+Two 35B local models, 17 tasks with tests, 834 runs ([STUDY.md](STUDY.md) has the method, the tables and the limits).
+
+| Against the unassisted agent | Result |
+|---|---|
+| Model turns | 37 to 71 % fewer |
+| Failed runs | 0 of 170, against 3 of 170 |
+| Wall time | no reliable change (−20 to +28 %) |
+| Long tasks on the slower model, time per solved task | 578 s against 686 s |
+
+Against Microsoft's HarnessMM on the same tasks: the same number of turns, 11 to 36 % fewer output tokens, 4 to 35 % less time, and 0 failed runs against 8 of 170. HarnessMM is built for a different case (long command sequences, expensive round trips); the study says where each approach fits.
 
 ## Install
 

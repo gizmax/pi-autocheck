@@ -31,7 +31,7 @@ HarnessMM is used through its published pi extension with one change: plans are 
 **Tasks.** 17 tasks, each a small repository with a test suite, a ticket and a verification script.
 
 - 13 short tasks: one to six files to change (fix three bugs, add a CLI option, rename across modules, a migration, a refactor across layers, one bash script). An unassisted model needs 4 to 8 turns.
-- 4 long tasks: a feature across six or seven files of a layered application with 21 to 25 tests, 15 to 20 of which fail at the start. An unassisted model needs 10 to 40 turns.
+- 4 long tasks: a feature across six or seven files of a layered application with 21 to 25 tests, 15 to 20 of which fail at the start. An unassisted model needs 7 to 19 turns on model B and 16 to 61 on model A.
 
 The tickets are in Czech, as in the fleet they were modelled on. Code, identifiers and all harness messages are in English.
 

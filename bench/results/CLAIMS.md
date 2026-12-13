@@ -103,3 +103,34 @@ Runs in which a test file was changed: 0 of 834
 - autocheck vs hmm, turns: A short/ticket +9 %, A short/free -8 %, A long/ticket +134 %, A long/free +29 %, B short/ticket +19 %, B short/free +11 %, B long/ticket -5 %, B long/free +0 % → range -8 to +134 %
 - autocheck vs hmm, out: A short/ticket -23 %, A short/free -36 %, A long/ticket -11 %, A long/free -20 %, B short/ticket -26 %, B short/free -36 %, B long/ticket -17 %, B long/free -35 % → range -36 to -11 %
 - autocheck vs hmm, wall: A short/ticket -19 %, A short/free -35 %, A long/ticket -4 %, A long/free -18 %, B short/ticket -17 %, B short/free -26 %, B long/ticket -15 %, B long/free -32 % → range -35 to -4 %
+
+## Long tasks: solved runs and the price of one solved task
+
+Failed runs that stop after a cut reply count few turns, so the mean over all runs flatters a variant that fails early.
+
+| Model | Variant | runs | solved | turns, all runs | turns, solved runs | wall per run | wall per solved task | output tokens per solved task |
+|---|---|---|---|---|---|---|---|---|
+| A | base | 16 | 13 | 35.4 | 34.5 | 557 s | 686 s | 39754 |
+| A | autocheck | 16 | 16 | 18.2 | 18.2 | 578 s | 578 s | 32572 |
+| A | terminal | 16 | 12 | 19.5 | 25.6 | 643 s | 857 s | 50139 |
+| A | hmm | 16 | 9 | 10.9 | 17.7 | 658 s | 1170 s | 68758 |
+| B | base | 24 | 24 | 11.6 | 11.6 | 133 s | 133 s | 16305 |
+| B | pack | 24 | 23 | 7.5 | 7.7 | 168 s | 175 s | 22215 |
+| B | autocheck | 24 | 24 | 3.6 | 3.6 | 139 s | 139 s | 17740 |
+| B | terminal | 24 | 23 | 5.8 | 6.0 | 173 s | 180 s | 23103 |
+| B | hmm | 24 | 23 | 3.7 | 3.8 | 185 s | 193 s | 25548 |
+
+## Where an interval excludes zero
+
+- autocheck vs base, turns: reliably lower in 8 of 8 (A short/ticket, A short/free, A long/ticket, A long/free, B short/ticket, B short/free, B long/ticket, B long/free); reliably higher in 0 (none)
+- hmm vs base, turns: reliably lower in 8 of 8 (A short/ticket, A short/free, A long/ticket, A long/free, B short/ticket, B short/free, B long/ticket, B long/free); reliably higher in 0 (none)
+- terminal vs base, turns: reliably lower in 6 of 8 (A long/ticket, A long/free, B short/ticket, B short/free, B long/ticket, B long/free); reliably higher in 0 (none)
+- autocheck vs hmm, turns: reliably lower in 0 of 8 (none); reliably higher in 0 (none)
+- autocheck vs base, out: reliably lower in 0 of 8 (none); reliably higher in 1 (A long/free)
+- hmm vs base, out: reliably lower in 0 of 8 (none); reliably higher in 4 (B short/ticket, B short/free, B long/ticket, B long/free)
+- terminal vs base, out: reliably lower in 0 of 8 (none); reliably higher in 2 (A long/ticket, B long/ticket)
+- autocheck vs hmm, out: reliably lower in 5 of 8 (A short/free, B short/ticket, B short/free, B long/ticket, B long/free); reliably higher in 0 (none)
+- autocheck vs base, wall: reliably lower in 1 of 8 (A short/free); reliably higher in 0 (none)
+- hmm vs base, wall: reliably lower in 0 of 8 (none); reliably higher in 4 (B short/ticket, B short/free, B long/ticket, B long/free)
+- terminal vs base, wall: reliably lower in 0 of 8 (none); reliably higher in 2 (A long/ticket, B long/ticket)
+- autocheck vs hmm, wall: reliably lower in 4 of 8 (A short/free, B short/free, B long/ticket, B long/free); reliably higher in 0 (none)

@@ -126,6 +126,39 @@ def main():
         if vals:
             print(f"- autocheck vs hmm, {key}: " + ", ".join(f"{m} {c} {x:+d} %" for x, m, c in vals) + f" → range {min(vals)[0]:+d} to {max(vals)[0]:+d} %")
 
+    print("\n## Long tasks: solved runs and the price of one solved task\n")
+    print("Failed runs that stop after a cut reply count few turns, so the mean over all runs flatters a variant that fails early.\n")
+    print("| Model | Variant | runs | solved | turns, all runs | turns, solved runs | wall per run | wall per solved task | output tokens per solved task |")
+    print("|---|---|---|---|---|---|---|---|---|")
+    mean = lambda xs: sum(xs) / len(xs) if xs else float("nan")
+    for m, rows in data.items():
+        for v in VARIANTS:
+            R = [r for r in rows if r["variant"] == v and r.get("suite") == "long" and not r.get("infra")]
+            if not R:
+                continue
+            S = [r for r in R if r["ok"]]
+            per = lambda k: sum(r[k] for r in R) / len(S) if S else float("nan")
+            print(f"| {m} | {v} | {len(R)} | {len(S)} | {mean([r['turns'] for r in R]):.1f} | {mean([r['turns'] for r in S]):.1f} | "
+                  f"{mean([r['wall_s'] for r in R]):.0f} s | {per('wall_s'):.0f} s | {per('tok_out'):.0f} |")
+
+    print("\n## Where an interval excludes zero\n")
+    def sig(key, variant, against="base"):
+        out = []
+        for m in ("A", "B"):
+            for c, d in summ.get(m, {}).items():
+                if not isinstance(d, dict):
+                    continue
+                x = (d.get(variant) or {}).get(f"{key}_vs_{against}")
+                if x:
+                    out.append((m, c, x[1] > 0 or x[2] < 0, x[0]))
+        return out
+    for key in ("turns", "out", "wall"):
+        for v, ag in (("autocheck", "base"), ("hmm", "base"), ("terminal", "base"), ("autocheck", "hmm")):
+            L = sig(key, v, ag)
+            lower = [f"{m} {c}" for m, c, s_, x in L if s_ and x < 0]
+            higher = [f"{m} {c}" for m, c, s_, x in L if s_ and x > 0]
+            print(f"- {v} vs {ag}, {key}: reliably lower in {len(lower)} of {len(L)} ({', '.join(lower) or 'none'}); reliably higher in {len(higher)} ({', '.join(higher) or 'none'})")
+
 
 if __name__ == "__main__":
     main()
