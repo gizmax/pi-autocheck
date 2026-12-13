@@ -103,6 +103,7 @@ All settings are environment variables.
 | `AUTOCHECK_SETTLE_LOOPS` | `2` | How many times the agent is sent back when it tries to finish with a failing check. |
 | `AUTOCHECK_LENGTH_LOOPS` | `2` | How many times a reply cut by the output limit is continued. |
 | `AUTOCHECK_TIMEOUT_MS` | `120000` | Check timeout. A check that times out is not run again. |
+| `AUTOCHECK_SLOW_MS` | `30000` | A check that took longer than this runs only at the start and when the agent is about to finish, not after every turn. `0` = off. |
 | `AUTOCHECK_TAIL_LINES` / `AUTOCHECK_TAIL_CHARS` | `25` / `2500` | How much check output the model sees. |
 | `AUTOCHECK_PROTECT` | – | Comma-separated path fragments the `edit`/`write` tools may not touch, e.g. `tests/`. |
 | `AUTOCHECK_SYSTEM_NOTE` | `1` | Append a short section to the system prompt that tells the model what the harness does. |

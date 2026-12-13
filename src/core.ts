@@ -28,6 +28,8 @@ export interface Config {
   lengthLoops: number;
   /** Check timeout in milliseconds. */
   timeoutMs: number;
+  /** A check that took longer than this is not re-run after every turn, only when the agent is about to finish. 0 = no limit. */
+  slowMs: number;
   /** Lines / characters of check output shown to the model. */
   tailLines: number;
   tailChars: number;
@@ -57,6 +59,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     settleLoops: num(env.AUTOCHECK_SETTLE_LOOPS, 2),
     lengthLoops: num(env.AUTOCHECK_LENGTH_LOOPS, 2),
     timeoutMs: num(env.AUTOCHECK_TIMEOUT_MS, 120000),
+    slowMs: Math.max(0, num(env.AUTOCHECK_SLOW_MS, 30000)),
     tailLines: num(env.AUTOCHECK_TAIL_LINES, 25),
     tailChars: num(env.AUTOCHECK_TAIL_CHARS, 2500),
     protect: (env.AUTOCHECK_PROTECT || "").split(",").map((s) => s.trim()).filter(Boolean),
@@ -153,23 +156,31 @@ export function detectCheck(root: string, files: string[] = listFiles(root)): st
   return "";
 }
 
-const VERIFY_HEADING = /^\s{0,3}(?:#{1,6}\s*|\*\*)?\s*(ověření|overeni|verification|verify|how to verify|acceptance(?: check| test)?|check command|definition of done)(?![\p{L}\p{N}_])[^\n]*$/gimu;
+const VERIFY_HEADING = /^\s{0,3}(?:#{1,6}\s*|\*\*)?\s*(ověření|overeni|verifikace|verification|verify|how to verify|acceptance(?: check| test)?|check command|definition of done)(?![\p{L}\p{N}_])[^\n]*$/gimu;
+const SHELL_TAG = /^(bash|sh|shell|zsh|console)$/i;
 
-/** The first fenced code block that follows a "Verification"-style heading in the prompt. */
+/**
+ * The check command a prompt carries: the first fenced code block that follows a "Verification"-style heading,
+ * plus every later block of the same section that is explicitly tagged as shell.
+ * (A later block without a tag is as likely to be sample output as a command, so it is left out.)
+ */
 export function checkFromPrompt(prompt: string): string {
   prompt = prompt.normalize("NFC");   // "Ověření" typed with combining accents must match too
-  const fenced = [...prompt.matchAll(/```[^\n]*\n[\s\S]*?```/g)].map((b) => [b.index, b.index + b[0].length]);
+  const blocks = [...prompt.matchAll(/```([^\n]*)\n([\s\S]*?)```/g)]
+    .map((b) => ({ from: b.index, to: b.index + b[0].length, tag: b[1].trim().split(/\s+/)[0] || "", body: b[2] }));
+  const inBlock = (i: number) => blocks.some((b) => i > b.from && i < b.to);
+  // "# comment" lines inside a code block are not headings
+  const headings = [...prompt.matchAll(/^\s{0,3}#{1,6}\s/gm)].map((h) => h.index).filter((i) => !inBlock(i));
   // Every candidate heading is tried: a prose line that merely starts with a keyword must not hide the real heading.
   for (const m of prompt.matchAll(VERIFY_HEADING)) {
     const end = m.index + m[0].length;
-    if (fenced.some(([from, to]) => end > from && end <= to)) continue;   // e.g. a "# verify input" comment inside a code block
-    const rest = prompt.slice(end);
-    const block = /```[^\n]*\n([\s\S]*?)```/.exec(rest);
-    if (!block) return "";
-    // The section ends at the next heading; only a heading BEFORE the block counts ("# comment" lines inside it do not).
-    const nextHeading = rest.search(/^\s{0,3}#{1,6}\s/m);
-    if (nextHeading >= 0 && nextHeading < block.index) continue;
-    const lines = block[1].split("\n").map((l) => l.replace(/^\s*\$\s+/, "").trimEnd()).filter((l) => l.trim() && !/^\s*#/.test(l));
+    if (blocks.some((b) => end > b.from && end <= b.to)) continue;   // e.g. a "# verify input" comment inside a code block
+    if (!blocks.some((b) => b.from >= end)) return "";
+    const sectionEnd = headings.find((i) => i >= end) ?? prompt.length;   // the section ends at the next heading
+    const section = blocks.filter((b) => b.from >= end && b.from < sectionEnd);
+    if (!section.length) continue;
+    const chosen = [section[0], ...section.slice(1).filter((b) => SHELL_TAG.test(b.tag))];
+    const lines = chosen.flatMap((b) => b.body.split("\n").map((l) => l.replace(/^\s*\$\s+/, "").trimEnd()).filter((l) => l.trim() && !/^\s*#/.test(l)));
     // several command lines: the first failing one must fail the check, not only the last one
     return (lines.length > 1 ? "set -e\n" : "") + lines.join("\n").trim();
   }
@@ -288,7 +299,7 @@ export function isProtected(path: string, root: string, protect: string[]): bool
   });
 }
 
-export function systemNote(opts: { hasPack: boolean; packAll: boolean; hasCheck: boolean; loop?: boolean }): string {
+export function systemNote(opts: { hasPack: boolean; packAll: boolean; hasCheck: boolean; loop?: boolean; slow?: boolean }): string {
   const loop = opts.loop !== false;
   if (!loop && !opts.hasPack) return "";   // pack-only mode without a pack: nothing to say
   const lines = ["", "## Autocheck (the harness does the routine work for you)"];
@@ -299,6 +310,8 @@ export function systemNote(opts: { hasPack: boolean; packAll: boolean; hasCheck:
   }
   if (!loop) {
     // pack-only mode: no check lines at all
+  } else if (opts.hasCheck && opts.slow) {
+    lines.push("- The check command is slow, so the harness runs it itself only when you are about to finish, and reports the result. Do not run the full command yourself; for faster feedback run a narrower one (a single test file).");
   } else if (opts.hasCheck) {
     lines.push("- The harness runs the check command itself after every turn in which files changed, and reports the result to you. Do not run that command yourself.");
     lines.push("- When the harness reports that the check PASSED and the task is complete, write the final answer immediately. No extra verification steps.");

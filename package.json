@@ -1,6 +1,6 @@
 {
   "name": "pi-autocheck",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "A pi extension that does the routine work around a coding task for the model: context pack, automatic check loop, settle guard.",
   "author": "Tomáš Pflanzer",
   "license": "MIT",

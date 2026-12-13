@@ -41,11 +41,11 @@ The check is any shell command whose exit code 0 means "the task is done". The f
 | Order | Source | Details |
 |---|---|---|
 | 1 | `AUTOCHECK_CMD` | Fixed for the whole session. The model cannot replace it. |
-| 2 | The prompt | The first fenced code block after a heading such as `## Verification`. Fixed for the run. Off with `AUTOCHECK_FROM_PROMPT=0`. |
+| 2 | The prompt | The code blocks under a heading such as `## Verification` (rules below). Fixed for the run. Off with `AUTOCHECK_FROM_PROMPT=0`. |
 | 3 | Detection | Guessed from the repository layout. Off with `AUTOCHECK_DETECT=0`. |
 | 4 | The model | The `set_check` tool. Only offered when nothing above produced a command, or when a detected check passes before any change. |
 
-**Prompt block.** Recognised headings (case-insensitive, with or without `#` or `**`): `Verification`, `Verify`, `How to verify`, `Acceptance`, `Acceptance check`, `Acceptance test`, `Check command`, `Definition of done`, and the Czech `Ověření`. The block must come before the next heading. Lines starting with `#` and a leading `$ ` are dropped. When the block has several command lines they run under `set -e`, so the first failing line fails the check. A heading-like line inside a code block is ignored.
+**Prompt block.** Recognised headings (case-insensitive, with or without `#` or `**`): `Verification`, `Verify`, `How to verify`, `Acceptance`, `Acceptance check`, `Acceptance test`, `Check command`, `Definition of done`, and the Czech `Ověření` and `Verifikace`. The block must come before the next heading. The check is the first block of that section plus every later block of the same section that is tagged as shell (`bash`, `sh`, `shell`, `zsh`, `console`); a later block without a tag is left out, because it is as likely to be sample output as a command. Lines starting with `#` and a leading `$ ` are dropped. When the block has several command lines they run under `set -e`, so the first failing line fails the check. A heading-like line inside a code block is ignored.
 
 **Detection.** In this order:
 
@@ -83,6 +83,10 @@ After every turn the extension compares a fingerprint of the repository with the
   - `the check PASSED. Do not run it again. If the task is complete, write the final answer now.`
   - `the check FAILED (exit code N).` followed by the filtered end of the output.
   - `the check timed out after N s; the harness will not run it again.`
+
+**A check that passed before any change.** Its passing again proves nothing, so the model is not told to finish. The first pass after an edit produces one message (`the check still passes. It also passed before your changes, so it does not prove the task.`), later passes are silent. A failure is reported as usual, and so is the recovery from it (`passes again`).
+
+**A slow check.** When a run of the check took longer than `AUTOCHECK_SLOW_MS` (30 s), the harness stops running it after every turn. It runs at the start and when the agent is about to finish; the baseline message and the system note say so and suggest a narrower command for quick feedback. `AUTOCHECK_SLOW_MS=0` switches this off.
 
 **How the check is executed.** Through `bash`, in its own process group, with the working directory of the agent. On a timeout (`AUTOCHECK_TIMEOUT_MS`, two minutes) the whole group is terminated, including pipelines and child processes of test runners. A check that timed out is switched off for the rest of the run. `PYTHONDONTWRITEBYTECODE=1` is set so that Python checks do not litter the repository with caches that would look like changes. The fingerprint is taken again after the check, so files the check itself creates do not trigger another run.
 

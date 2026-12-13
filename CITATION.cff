@@ -5,7 +5,7 @@ type: software
 authors:
   - family-names: Pflanzer
     given-names: Tomáš
-version: 0.1.1
+version: 0.1.2
 date-released: 2026-12-13
 license: MIT
 repository-code: "https://github.com/gizmax/pi-autocheck"

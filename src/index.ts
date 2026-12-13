@@ -24,6 +24,12 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
   let last: CheckResult | null = null;
   let settleLoops = 0, lengthLoops = 0;
   let nudgedNoCheck = false, started = false, disabled = false, changedEver = false;
+  // A check that passed before any change proves nothing when it passes again; only a regression is news.
+  let baselineOk = false, saidStillPasses = false, failedSince = false;
+  // A slow check (AUTOCHECK_SLOW_MS) is not re-run after every turn: `dirty` remembers that files changed since its last run.
+  let slow = false, dirty = false;
+  const secs = (ms: number) => `${Math.max(1, Math.round(ms / 1000))} s`;
+  const slowNote = (r: CheckResult) => ` It took ${secs(r.ms)}, so the harness runs it again only when you are about to finish. For faster feedback run a narrower command yourself.`;
 
   const custom = (content: string) => ({ type: "custom_message", customType: "autocheck", display: true, content });
   const describe = (r: CheckResult) => r.timedOut
@@ -42,6 +48,8 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
     if (!check || disabled) return null;
     last = runCheck(check, root, cfg);
     if (last.timedOut) disabled = true;   // a check that hangs is not run again
+    slow = cfg.slowMs > 0 && !last.timedOut && last.ms > cfg.slowMs;
+    dirty = false;
     print = fingerprint(root, files = listFiles(root));   // the check itself may create files (caches, temp dirs)
     return last;
   }
@@ -73,8 +81,10 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
       if (ctx?.cwd) root = ctx.cwd;
       check = cmd; source = "model"; disabled = false; settleLoops = 0;
       const r = run()!;
+      baselineOk = r.ok; saidStillPasses = false; failedSince = false;
       const text = r.ok
         ? "autocheck: check accepted and it already PASSES. If the task is complete, write the final answer."
+        : slow ? `autocheck: check accepted. Right now it ${describe(r)}.${slowNote(r)}\n${r.tail}`
         : `autocheck: check accepted. Right now it ${describe(r)}. The harness re-runs it after your edits; do not run it yourself.\n${r.tail}`;
       return { content: [{ type: "text", text }], details: { ok: r.ok, command: cmd } };
     },
@@ -89,6 +99,7 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
     const first = !started;
     started = true;
     settleLoops = 0; lengthLoops = 0; nudgedNoCheck = false; changedEver = false;   // all of these describe one agent run
+    baselineOk = false; saidStillPasses = false; failedSince = false; slow = false; dirty = false;
     files = listFiles(root);
     if (cfg.loop && !check && cfg.detect) { check = detectCheck(root, files); if (check) source = "detected"; }
 
@@ -102,11 +113,12 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
     if (check) {
       const r = run();
       if (r) {
+        baselineOk = r.ok;
         const origin = source === "detected" ? "detected from the repository" : source === "prompt" ? "taken from the task" : source === "env" ? "configured" : "declared";
         sections.push(`## Check (${origin})\n\`\`\`\n${check}\n\`\`\`\nCurrent result: ${describe(r)}` + (r.ok
           ? "\nIt passes before any change, so it may not cover this task. Verify the task yourself" +
             (source === "detected" || source === "model" ? ", or declare a better check with `set_check`." : ".")
-          : `\n\`\`\`\n${r.tail}\n\`\`\``));
+          : `\n\`\`\`\n${r.tail}\n\`\`\``) + (slow ? `\n${slowNote(r).trim()}` : ""));
       }
     } else {
       print = fingerprint(root, files);
@@ -137,7 +149,7 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
     const result: any = {};
     if (p.sections.length) result.message = { customType: "autocheck", display: true, content: p.sections.join("\n\n") };
     if (cfg.systemNote) {
-      const note = systemNote({ hasPack: p.packMode !== "none", packAll: p.packMode === "all", hasCheck: !!check && !disabled, loop: cfg.loop });
+      const note = systemNote({ hasPack: p.packMode !== "none", packAll: p.packMode === "all", hasCheck: !!check && !disabled, loop: cfg.loop, slow });
       if (note) result.systemPrompt = String(event?.systemPrompt || "") + note;
     }
     return Object.keys(result).length ? result : undefined;
@@ -176,13 +188,21 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
 
     if (!refresh()) return undefined;
     changedEver = true;
+    if (slow && check && !disabled) { dirty = true; return undefined; }   // a slow check waits for the settle guard
     const r = run();
     if (!r) return undefined;
-    if (r.ok) {
+    if (r.ok && baselineOk) {
+      const again = failedSince;
+      if (!again && saidStillPasses) return undefined;
+      failedSince = false; saidStillPasses = true;
+      entries.push(custom(`autocheck: files changed in this turn and the check ${again ? "passes again" : "still passes"}. ` +
+        "It also passed before your changes, so it does not prove the task. Verify the task yourself before finishing."));
+    } else if (r.ok) {
       entries.push(custom("autocheck: files changed in this turn and the check PASSED. Do not run it again. If the task is complete, write the final answer now."));
     } else if (r.timedOut) {
       entries.push(custom(`autocheck: the check ${describe(r)}; the harness will not run it again. Verify your work yourself.`));
     } else {
+      failedSince = true;
       entries.push(custom(`autocheck: files changed in this turn and the check ${describe(r)}. The harness re-runs it after your next edits; do not run it yourself.\n${r.tail}`));
     }
     return { entries };
@@ -201,7 +221,7 @@ export default function autocheck(pi: any, env: Record<string, string | undefine
       return { entries, continue: true };
     }
     if (disabled || settleLoops >= cfg.settleLoops) return undefined;
-    const r = last && !changedNow ? last : run();
+    const r = last && !changedNow && !dirty ? last : run();
     if (!r || r.ok || r.timedOut) return undefined;
     if (!changedEver && source !== "env" && source !== "prompt") return undefined;   // nothing was touched: a question, not a task
     settleLoops += 1;

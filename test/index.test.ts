@@ -468,6 +468,111 @@ describe("(d) turn_end: the check loop", () => {
   });
 });
 
+describe("a check that passed before any change proves nothing when it passes again", () => {
+  test("the first pass after an edit says so once, later passes are silent", async () => {
+    const s = session({ "app.txt": "x\n" }, { AUTOCHECK_CMD: "printf ok" });
+    await s.start("Change app.txt.");
+    write(s.dir, "app.txt", "y\n");
+    const text = onlyEntry(await s.turnEnd());
+    assert.ok(text.includes("still passes") && text.includes("Verify the task yourself"), text);
+    assert.ok(!text.includes("the check PASSED") && !text.includes("write the final answer"), text);
+    write(s.dir, "app.txt", "z\n");
+    assert.equal(await s.turnEnd(), undefined);
+  });
+
+  test("a regression is reported, and so is the recovery, without claiming the task is done", async () => {
+    const s = session({ "app.txt": "x\n" }, { AUTOCHECK_CMD: "test ! -f broken.txt" });
+    await s.start("Change app.txt.");
+    write(s.dir, "broken.txt", "b\n");
+    assert.match(onlyEntry(await s.turnEnd()), /the check FAILED \(exit code 1\)/);
+    rmSync(join(s.dir, "broken.txt"));
+    const text = onlyEntry(await s.turnEnd());
+    assert.ok(text.includes("passes again") && text.includes("Verify the task yourself"), text);
+    assert.ok(!text.includes("write the final answer"), text);
+  });
+
+  test("a check that failed before any change keeps the plain PASSED message", async () => {
+    const s = session({ "app.txt": "x\n" }, { AUTOCHECK_CMD: FAILING });
+    await s.start("Create done.txt.");
+    write(s.dir, "done.txt", "d\n");
+    assert.match(onlyEntry(await s.turnEnd()), /the check PASSED/);
+  });
+
+  test("the state is per run: a new prompt with a failing baseline reports PASSED again", async () => {
+    const s = session({ "app.txt": "x\n", "done.txt": "d\n" }, { AUTOCHECK_CMD: FAILING });
+    await s.start("First task.");
+    write(s.dir, "app.txt", "y\n");
+    assert.ok(onlyEntry(await s.turnEnd()).includes("still passes"));
+    rmSync(join(s.dir, "done.txt"));
+    await s.start("Second task: create done.txt again.");
+    write(s.dir, "done.txt", "d\n");
+    assert.match(onlyEntry(await s.turnEnd()), /the check PASSED/);
+  });
+
+  test("a check the model declares that passes at once is treated the same way", async () => {
+    const s = session({ "app.txt": "x\n" });
+    await s.start("Change app.txt.");
+    await s.setCheck("printf ok");
+    write(s.dir, "app.txt", "y\n");
+    const text = onlyEntry(await s.turnEnd());
+    assert.ok(text.includes("still passes") && !text.includes("the check PASSED"), text);
+  });
+});
+
+describe("a slow check (AUTOCHECK_SLOW_MS) runs at the start and before the agent finishes, not after every turn", () => {
+  const SLOW = { AUTOCHECK_SLOW_MS: "100" };
+  const slowCheck = (log: string) => `echo run >> ${log}; sleep 0.3; test -f done.txt`;
+
+  test("the baseline says so, turns do not run it, the settle guard does", async () => {
+    const log = join(tmpRepo({}), "runs.log");
+    const s = session({ "app.txt": "x\n" }, { ...SLOW, AUTOCHECK_CMD: slowCheck(log) });
+    const start = await s.start("Create done.txt.");
+    assert.match(start.message.content, /Current result: FAILED \(exit code 1\)[\s\S]*It took 1 s, so the harness runs it again only when you are about to finish/);
+    assert.match(start.systemPrompt, /The check command is slow/);
+    assert.ok(!start.systemPrompt.includes("after every turn in which files changed, and reports"), start.systemPrompt);
+    assert.equal(lines(log), 1);
+    write(s.dir, "app.txt", "y\n");
+    assert.equal(await s.turnEnd(), undefined);
+    write(s.dir, "app.txt", "z\n");
+    assert.equal(await s.turnEnd(), undefined);
+    assert.equal(lines(log), 1, "no run after a turn");
+    const settle = await s.settle();
+    assert.equal(settle.continue, true);
+    assert.match(onlyEntry(settle), /about to finish, but the check FAILED/);
+    assert.equal(lines(log), 2);
+    write(s.dir, "done.txt", "d\n");
+    assert.equal(await s.turnEnd(), undefined);
+    assert.equal(await s.settle(), undefined, "the check passes now");
+    assert.equal(lines(log), 3, "files changed since the last run, so the settle guard ran it again");
+  });
+
+  test("a settle without changes since the last run reuses the result", async () => {
+    const log = join(tmpRepo({}), "runs.log");
+    const s = session({ "app.txt": "x\n" }, { ...SLOW, AUTOCHECK_CMD: slowCheck(log), AUTOCHECK_SETTLE_LOOPS: "3" });
+    await s.start("Create done.txt.");
+    write(s.dir, "app.txt", "y\n");
+    await s.turnEnd();
+    await s.settle();
+    await s.settle();
+    assert.equal(lines(log), 2);
+  });
+
+  test("a fast check and AUTOCHECK_SLOW_MS=0 keep the per-turn loop", async () => {
+    const fast = session({ "app.txt": "x\n" }, { ...SLOW, AUTOCHECK_CMD: FAILING });
+    await fast.start("Create done.txt.");
+    write(fast.dir, "app.txt", "y\n");
+    assert.match(onlyEntry(await fast.turnEnd()), /the check FAILED/);
+
+    const log = join(tmpRepo({}), "runs.log");
+    const off = session({ "app.txt": "x\n" }, { AUTOCHECK_SLOW_MS: "0", AUTOCHECK_CMD: slowCheck(log) });
+    const start = await off.start("Create done.txt.");
+    assert.ok(!start.message.content.includes("It took"), start.message.content);
+    write(off.dir, "app.txt", "y\n");
+    assert.match(onlyEntry(await off.turnEnd()), /the check FAILED/);
+    assert.equal(lines(log), 2);
+  });
+});
+
 describe("(e) agent_before_settle: the settle guard", () => {
   test("continues while the check fails, at most AUTOCHECK_SETTLE_LOOPS times", async () => {
     const s = session({ "app.txt": "x\n" }, { AUTOCHECK_CMD: VERBOSE, AUTOCHECK_SETTLE_LOOPS: "3" });
@@ -788,7 +893,7 @@ describe("(g) set_check tool", () => {
     assert.deepEqual(kept.details, { ok: null, checkOk: true }, "even when the task's check passes before any change");
     assert.match(kept.content[0].text, /Its result right now: PASSED\. Do not run it yourself/);
     write(p.dir, "new.txt", "n");
-    assert.match(onlyEntry(await p.turnEnd()), /PASSED/);
+    assert.match(onlyEntry(await p.turnEnd()), /still passes/);
   });
 
   test("a refused replacement does not reset the settle attempts", async () => {

@@ -264,6 +264,34 @@ describe("checkFromPrompt", () => {
     assert.equal(checkFromPrompt(prompt), "make test");
   });
 
+  test("the Czech heading '## Verifikace'", () => {
+    const b = block("npm run build\nnpx vitest run tests/unit");
+    assert.equal(checkFromPrompt(`## Úkol\nOprav EPIPE.\n\n## Verifikace\n${b}\n`), "set -e\nnpm run build\nnpx vitest run tests/unit");
+    assert.equal(checkFromPrompt(`Úkol.\n\n### Verifikace (spusť vše)\n\n${block("make test")}`), "make test");
+    assert.equal(checkFromPrompt(`Úkol.\n\n## VERIFIKACE\n${block("make test")}`), "make test");
+    assert.equal(checkFromPrompt(`Úkol.\n\nVerifikační poznámka: nic.\n\n## Verifikace\n${block("make test")}`), "make test");
+  });
+
+  test("later blocks in the same section are added when they are tagged as shell", () => {
+    assert.equal(checkFromPrompt(`T\n## Verification\n${block("make a")}\n\nThen:\n\n${block("make b", "sh")}\n`), "set -e\nmake a\nmake b");
+    assert.equal(checkFromPrompt(`T\n## Verifikace\n${block("cd app && pytest -q", "")}\n${block("! pgrep -f server", "bash")}\n${block("make lint", "zsh")}\n`),
+      "set -e\ncd app && pytest -q\n! pgrep -f server\nmake lint");
+    for (const lang of ["bash", "sh", "shell", "zsh", "console", "BASH"]) {
+      assert.equal(checkFromPrompt(`T\n## Verification\n${block("make a")}\n${block("make b", lang)}`), "set -e\nmake a\nmake b", lang);
+    }
+  });
+
+  test("a later block that is untagged or not shell is not a command (it may be sample output)", () => {
+    assert.equal(checkFromPrompt(`T\n## Verification\n${block("make a")}\n\nExpected:\n\n${block('{"ok": true}', "json")}\n`), "make a");
+    assert.equal(checkFromPrompt(`T\n## Verification\n${block("make a")}\n${block("OK", "")}\n${block("make c")}\n`), "set -e\nmake a\nmake c");
+    assert.equal(checkFromPrompt(`T\n## Verification\n${block("make a")}\n${block("3 passed", "text")}`), "make a");
+  });
+
+  test("a later shell block after the next heading belongs to another section", () => {
+    assert.equal(checkFromPrompt(`T\n## Verification\n${block("make a")}\n${block("make b")}\n\n## Notes\n${block("rm -rf build")}\n`), "set -e\nmake a\nmake b");
+    assert.equal(checkFromPrompt(`T\n## Verification\n${block("make a\n# Heading-like comment\nmake a2")}\n${block("make b")}`), "set -e\nmake a\nmake a2\nmake b");
+  });
+
   test("heading without a block → empty", () => {
     assert.equal(checkFromPrompt("Task.\n\n## Ověření\n\nSpusť testy a ověř, že projdou.\n"), "");
     assert.equal(checkFromPrompt("Task.\n\n## Verification"), "");
