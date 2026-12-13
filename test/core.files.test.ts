@@ -1,6 +1,6 @@
 // core.ts: loadConfig, listFiles, isTextFile, fingerprint
 import assert from "node:assert/strict";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, symlinkSync, utimesSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { IGNORE_DIRS, fingerprint, isTextFile, listFiles, loadConfig } from "../src/core.ts";
@@ -15,7 +15,7 @@ describe("loadConfig", () => {
   test("defaults for an empty environment", () => {
     assert.deepEqual(loadConfig({}), {
       check: "", fromPrompt: true, detect: true, pack: true, packBytes: 60000, packFileBytes: 16000,
-      settleLoops: 2, lengthLoops: 2, timeoutMs: 120000, tailLines: 25, tailChars: 2500, protect: [], systemNote: true, loop: true,
+      settleLoops: 2, lengthLoops: 2, timeoutMs: 120000, tailLines: 25, tailChars: 2500, protect: [], systemNote: true, loop: true, attach: "message", bashTimeoutS: 300,
     });
   });
 
@@ -24,10 +24,10 @@ describe("loadConfig", () => {
       AUTOCHECK_CMD: "  make test  ", AUTOCHECK_FROM_PROMPT: "0", AUTOCHECK_DETECT: "false", AUTOCHECK_PACK: "off",
       AUTOCHECK_PACK_BYTES: "1234", AUTOCHECK_PACK_FILE_BYTES: "99", AUTOCHECK_SETTLE_LOOPS: "5", AUTOCHECK_LENGTH_LOOPS: "7",
       AUTOCHECK_TIMEOUT_MS: "300", AUTOCHECK_TAIL_LINES: "3", AUTOCHECK_TAIL_CHARS: "40", AUTOCHECK_PROTECT: "tests/, docs/spec.md",
-      AUTOCHECK_SYSTEM_NOTE: "no", AUTOCHECK_LOOP: "0",
+      AUTOCHECK_SYSTEM_NOTE: "no", AUTOCHECK_LOOP: "0", AUTOCHECK_ATTACH: " Prompt ", AUTOCHECK_BASH_TIMEOUT: "45",
     }), {
       check: "make test", fromPrompt: false, detect: false, pack: false, packBytes: 1234, packFileBytes: 99,
-      settleLoops: 5, lengthLoops: 7, timeoutMs: 300, tailLines: 3, tailChars: 40, protect: ["tests/", "docs/spec.md"], systemNote: false, loop: false,
+      settleLoops: 5, lengthLoops: 7, timeoutMs: 300, tailLines: 3, tailChars: 40, protect: ["tests/", "docs/spec.md"], systemNote: false, loop: false, attach: "prompt", bashTimeoutS: 45,
     });
   });
 
@@ -284,6 +284,16 @@ describe("fingerprint", () => {
     const moved = fingerprint(root, ["a.txt"]);
     assert.notEqual(moved, before);
     assert.equal(fingerprint(root, ["a.txt"]), moved, "and is stable again afterwards");
+  });
+
+  test("changes when only the mode changes (chmod +x), with size and mtime untouched", () => {
+    const root = tmpRepo({ "run.sh": "#!/bin/sh\nexit 0\n" });
+    const file = join(root, "run.sh");
+    const st = statSync(file);
+    const before = fingerprint(root, ["run.sh"]);
+    chmodSync(file, 0o755);
+    utimesSync(file, st.atime, st.mtime);
+    assert.notEqual(fingerprint(root, ["run.sh"]), before);
   });
 
   test("changes when a file is added or removed (through listFiles)", () => {
