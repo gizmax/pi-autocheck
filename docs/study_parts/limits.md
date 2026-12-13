@@ -1,0 +1,10 @@
+## Limits
+
+- **Two models, one size class.** Both are 35B mixture-of-experts models. A stronger model that already batches its work has less routine to give away; a weaker one may not cope with a whole repository in its first message.
+- **Every task has tests.** That is the case the check loop is built for. In free mode the instruction to run them is gone but the tests are still there to be detected. For work without an executable check (documentation, exploratory changes, UI) only the context pack applies, and on model A the pack alone did not help.
+- **Synthetic tasks.** Seventeen small Python repositories (one bash task) written for this benchmark, with tickets that state the requirements precisely. Real tickets are vaguer and real repositories do not fit into 60 kB; then the pack holds only the files the ticket names plus tests, and that mode was exercised by unit tests, not by the benchmark.
+- **HarnessMM was not run the way its authors run it.** Their controller and policy are used unchanged, but the plan authoring tool is our adapter, the tasks are ours, and policy v6 was trained on their data, not on these models. Their paper's setting (many steps, expensive round trips) is not the one measured here. Read the comparison as "what each idea gives a 35B local model on short edit-and-test tasks", not as a ranking of the two projects.
+- **Few long tasks.** Four tasks, two or three repetitions. The direction is consistent across models and modes; the size of the effect is uncertain.
+- **Wall time depends on the server.** Model A's machine was shared with other jobs during the benchmark, so its wall times carry extra noise. The alternating design spreads that noise evenly across variants but does not remove it.
+- **One agent, one prompt style.** All runs use pi with one worker system prompt. The baseline's habits (read, edit, run tests, re-run tests) are partly a product of that prompt.
+- **Czech tickets.** The models read Czech tickets and English harness messages. We did not test whether the language mix matters.

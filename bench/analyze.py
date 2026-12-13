@@ -19,7 +19,10 @@ def load(paths):
         for line in open(p, encoding="utf-8"):
             line = line.strip()
             if line:
-                rows.append(json.loads(line))
+                r = json.loads(line)
+                if r.get("hung_s"):                       # seconds a run spent waiting on a hung command of the model's own that was stopped by hand
+                    r["wall_s"] = round(r["wall_s"] - r["hung_s"], 1)
+                rows.append(r)
     return rows
 
 

@@ -13,7 +13,7 @@ python3 analyze.py results/my_short.jsonl --variants base,pack,autocheck,termina
 | Path | What |
 |---|---|
 | `tasks/short/` | 13 small tasks (1–6 files to change), 4–8 turns for an unassisted ~35B model |
-| `tasks/long/` | 4 larger tasks (6–7 files to change, 12–25 tests), 12–40 turns unassisted |
+| `tasks/long/` | 4 larger tasks (6–7 files to change, 21–25 tests), 10–40 turns unassisted |
 | `reference/` | reference solutions of the long tasks (never shown to the agent) |
 | `variants.json` | what each variant adds to the baseline command line |
 | `prompts/` | the worker system prompt and the HarnessMM authoring contracts |
@@ -46,6 +46,7 @@ A task is `repo/` (starting state), `ticket.md` (the prompt; `{CWD}` becomes the
 - A run is never killed and has no timeout; a cap on tool calls (70) ends runaway runs softly.
 - Success is decided by `verify.sh` on a **clean copy of the tests**, so editing tests cannot produce a pass;
   changed tests are recorded (`tests_changed`).
-- Runs that hit a server outage (connection errors) are flagged `infra` and can be excluded in the analysis;
-  they are always listed.
+- Runs that hit a server outage (a connection error, a request the server aborted, an engine error) are flagged
+  `infra` and can be excluded in the analysis; they are always listed. `--retry-infra` repeats them and keeps
+  the outage rows in the file.
 - The runner resumes: finished (variant, mode, task, repetition) combinations are skipped.

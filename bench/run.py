@@ -98,7 +98,7 @@ def run_one(cfg, variants, variant, mode, suite, tid, rep):
             u = msg.get("usage") or {}
             turns += 1; tin += u.get("input", 0); tout += u.get("output", 0)
             if msg.get("stopReason") == "length": length_stops += 1
-            if msg.get("stopReason") == "error" and re.search(r"Connection error|terminated|ECONNRE|fetch failed|50\d", str(msg.get("errorMessage"))): conn_errors += 1
+            if msg.get("stopReason") == "error" and re.search(r"Connection error|terminated|ECONNRE|fetch failed|50\d|finish_reason: abort|EngineCore", str(msg.get("errorMessage"))): conn_errors += 1
         elif t == "tool_execution_start":
             tools += 1; toolnames[e.get("toolName")] = toolnames.get(e.get("toolName"), 0) + 1
         elif t == "tool_execution_end":
@@ -139,7 +139,10 @@ def main():
     suites = [opt("--suite")] if opt("--suite") else sorted(x for x in os.listdir(cfg["tasks_dir"]) if os.path.isdir(os.path.join(cfg["tasks_dir"], x)))
     done = set()
     if os.path.exists(out):
-        done = {(r["variant"], r["mode"], r["task"], r["rep"]) for r in map(json.loads, open(out))}
+        rows = list(map(json.loads, open(out)))
+        # --retry-infra: a combination counts as done only if it has a row without a server outage;
+        # the outage rows stay in the file (flagged infra) and the new row is appended after them
+        done = {(r["variant"], r["mode"], r["task"], r["rep"]) for r in rows if not ("--retry-infra" in a and r.get("infra"))}
     stop = os.path.join(os.path.dirname(os.path.abspath(out)), "STOP")
     for suite in suites:
         tasks = sorted(os.listdir(os.path.join(cfg["tasks_dir"], suite)))
